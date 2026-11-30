@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom"; import { ArrowUp, Square, Paperclip, ImagePlus, MonitorUp, Globe, ChevronDown, X, Plug, Sparkles, ImageIcon, Database } from "lucide-react"; import { api } from "../api";
+import { Link } from "react-router-dom"; import { ArrowUp, Square, Paperclip, ImagePlus, MonitorUp, Globe, ChevronDown, X, Plug, Sparkles, ImageIcon, Database, Mic } from "lucide-react"; import { api } from "../api"; import { toast } from "../overlay";
 import { useData } from "../hooks"; import { StyleSelect } from "./Personalization";
 import { Modal } from "../ui";
 import { AIModelConfiguration, AIConfig, Mode, PROVIDER_LABEL, effortLabel } from "./AIModelConfiguration";
@@ -109,6 +109,7 @@ export function Composer({ value, onChange, onSend, onStop, busy, sending, place
     <div className="flex items-center flex-wrap gap-x-1 gap-y-1 px-2.5 pb-2.5">
       {canAttach && <><button type="button" className="btn btn-ghost btn-icon !h-9 !w-9 !rounded-xl" aria-label="Joindre des documents" title="Joindre des documents : PDF, Word, PowerPoint, Excel, HTML, texte, code (convertis en Markdown pour économiser des tokens). Vous pouvez aussi glisser-déposer." disabled={busy} onClick={onAttach}><Paperclip size={17} /></button>
         <button type="button" className="btn btn-ghost btn-icon !h-9 !w-9 !rounded-xl" aria-label="Joindre des images" title="Joindre des images (PNG, JPEG, GIF, WebP — 5 Mo, 4 max)" disabled={busy} onClick={onImage}><ImagePlus size={17} /></button>
+        <button type="button" className="btn btn-ghost btn-icon !h-9 !w-9 !rounded-xl" aria-label="Dicter" title="Dicter : la reconnaissance vocale intégrée ne fonctionne pas dans cette application ; utilisez la dictée de Windows (touches Windows + H) dans la zone de texte." disabled={busy} data-testid="dictate" onClick={() => { ta.current?.focus(); toast("Appuyez sur Windows + H pour dicter avec Windows, puis parlez.", "info"); }}><Mic size={17} /></button>
         {onCapture && <button type="button" className="btn btn-ghost btn-icon !h-9 !w-9 !rounded-xl" aria-label="Capturer l'écran" title="Capturer l'écran (la fenêtre se masque un instant)" disabled={busy} onClick={onCapture}><MonitorUp size={17} /></button>}</>}
       <ModelPill mode={mode} cfg={cfg} onChange={onCfg} disabled={busy} convId={convId} style={styleValue} onStyle={onStyle} web={webValue} onWeb={mode === "chat" ? onWeb : undefined} gen={genValue} onGen={mode === "chat" && cfg.provider === "codex" ? onGen : undefined} kb={kbValue} onKb={onKb} />
       <ExtChip mode={mode} convId={convId} disabled={busy} />

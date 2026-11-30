@@ -395,3 +395,7 @@ Quand une demande est large (longue, plusieurs points, plusieurs domaines, grand
 ## Lanceur rapide : routage et presse-papiers
 
 Le lanceur global choisit désormais Chat, Work ou Code comme l'accueil, et peut **joindre le presse-papiers sur clic** (aperçu de 60 caractères avant, 8 000 caractères au plus ensuite). Code sans projet évident ouvre la fenêtre principale avec la demande préremplie. Pas de capture du texte sélectionné (voir la spécification). Spécification : `docs/specs/08-lanceur-rapide.md`. Vérifié : bout en bout sur la détection de mode et les mesures du presse-papiers ; **l'envoi réel depuis le lanceur (Work/Code) et la pastille presse-papiers avec un vrai contenu n'ont pas été rejoués**.
+
+## Dictée vocale (contournement)
+
+Un bouton **Dicter** place le curseur dans la zone de saisie et rappelle d'utiliser la dictée de Windows (**Windows + H**). La reconnaissance vocale intégrée reste **absente** (non fonctionnelle dans Electron, testée) ; aucune transcription locale n'est embarquée. Spécification : `docs/specs/11-dictee.md`.

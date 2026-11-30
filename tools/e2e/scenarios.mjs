@@ -196,5 +196,12 @@ export const scenarios = {
     await type("Corrige le bug dans src/app.ts"); check("lanceur : Code détecté", await t.waitFor(`${mode}.includes('Auto → Code')`, 4000));
     await t.go("/"); await t.send("Page.reload"); await t.sleep(2500);
   },
+
+  async dictee(t, check) {
+    await t.go("/"); await t.send("Page.reload"); await t.sleep(2500); await t.waitFor(`!!document.querySelector('textarea[aria-label="Message"]')`, 8000);
+    check("bouton Dicter présent", await t.ev(`!!document.querySelector('[data-testid=dictate][aria-label="Dicter"]')`));
+    await t.ev(`document.querySelector('[data-testid=dictate]').click()`); await t.sleep(400);
+    check("le clic place le curseur dans la zone et explique Windows + H", await t.ev(`document.activeElement?.getAttribute('aria-label')==='Message' && document.body.innerText.includes('Windows + H')`));
+  },
 };
 const realEdgeCount = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);

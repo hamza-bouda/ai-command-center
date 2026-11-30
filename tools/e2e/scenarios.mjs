@@ -197,6 +197,20 @@ export const scenarios = {
     await t.go("/"); await t.send("Page.reload"); await t.sleep(2500);
   },
 
+  async stages(t, check) {
+    await t.go("/jobs"); check("page Stages : état vide clair", await t.waitFor(`document.body.innerText.includes("Aucune offre pour l'instant")`, 8000));
+    await t.api("jobs.saveProfile", { keywords: ["python"], excludes: ["commercial"] });
+    const a = await t.api("jobs.add", { title: "Stage Data Python", company: "Acme", location: "Lille", url: "https://fr.indeed.com/viewjob?jk=e2e1" });
+    const b = await t.api("jobs.add", { title: "Stage Data Python", company: "Acme", location: "Lille", url: "https://fr.indeed.com/viewjob?jk=e2e1&from=x" });
+    await t.api("jobs.add", { title: "Stage commercial" });
+    check("doublon refusé", a.added === true && b.added === false);
+    await t.go("/"); await t.go("/jobs");
+    check("offre triée, candidature manuelle signalée", await t.waitFor(`document.body.innerText.includes('Stage Data Python') && document.body.innerText.includes('à envoyer vous-même')`, 8000));
+    check("offre exclue absente de « À voir »", !(await t.ev(`document.querySelector('[aria-label="Offres"]').innerText.includes('Stage commercial')`)));
+    await t.ev(`[...document.querySelectorAll('[aria-label="Offres"] button')].find(b=>b.innerText.includes("J'ai postulé")).click()`);
+    check("candidature notée et comptée dans « Envoyées »", await t.waitFor(`[...document.querySelectorAll('[role=tab]')].some(b=>b.textContent.replace(/[^0-9A-Za-zÀ-ÿ]/g,'')==='Envoyées1')`, 8000));
+  },
+
   async dictee(t, check) {
     await t.go("/"); await t.send("Page.reload"); await t.sleep(2500); await t.waitFor(`!!document.querySelector('textarea[aria-label="Message"]')`, 8000);
     check("bouton Dicter présent", await t.ev(`!!document.querySelector('[data-testid=dictate][aria-label="Dicter"]')`));

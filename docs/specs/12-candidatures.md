@@ -1,0 +1,71 @@
+# 12 — Candidatures de stage
+
+## État
+- **Étape 1 codée** (page « Stages ») : profil et CV, import `.eml` ou offre collée, dédoublonnage, tri local sans token, suivi (à voir, retenue, envoyée, écartée). La lecture des alertes n'a été essayée que sur des e-mails fabriqués : à ajuster sur de vraies alertes.
+- Étapes 2 à 4 : pas commencées. La liste de sites bloqués existe mais ne sert pour l'instant qu'à signaler les candidatures manuelles (aucune page n'est lue).
+
+## Problème
+Chercher chaque jour les offres de stage sur de nombreux sites, trier, rédiger et remplir les mêmes formulaires prend des heures.
+
+## Décisions prises
+- Zone : France. Sources visées : LinkedIn, Indeed, Glassdoor, Welcome to the Jungle, HelloWork, sites d'entreprises et autres sites de stages.
+- **Chaque envoi est validé par l'utilisateur** (dans « À valider », un par un ou par lot).
+
+## Limites à connaître
+- « N'importe quel site » n'est pas garanti : connexion obligatoire, captcha, formulaire en plusieurs étapes. Dans ces cas l'agent s'arrête et rend la main. Aucun contournement de captcha.
+- LinkedIn : son aide officielle interdit les logiciels tiers qui collectent ou automatisent l'activité sur le site. Valider avant l'envoi n'y change rien si c'est un robot qui navigue ou remplit.
+- Indeed et Glassdoor : interdiction rapportée par une source secondaire seulement, non confirmée dans leurs conditions officielles. Traités comme LinkedIn tant que ce n'est pas vérifié.
+- Welcome to the Jungle : la charte d'utilisation (destinée aux clients) ne parle pas des robots ; les CGU, non lues, restent à vérifier.
+- HelloWork : conditions côté candidat non trouvées. Aucune automatisation avant lecture.
+
+## Méthode par source
+| Source | Collecte | Candidature |
+|---|---|---|
+| LinkedIn, Indeed, Glassdoor | Fichiers `.eml` d'alertes déposés dans l'application, ou texte de l'offre collé | Lettre et réponses préparées ; **l'utilisateur remplit et envoie** |
+| Welcome to the Jungle, HelloWork | Fichiers d'alerte ou texte collé ; automatisation seulement si les conditions le permettent | Idem tant que non vérifié |
+| France Travail | API « Offres d'emploi » (licence à accepter, identifiants) ; part de stages à mesurer | Selon l'offre |
+| Sites d'entreprises | Liste d'entreprises fournie ; pages carrières lues chaque jour | Formulaire rempli par l'agent, envoi après validation, si le site ne l'interdit pas |
+
+La bonne alternance a une API gratuite mais vise l'apprentissage : hors périmètre pour des stages.
+
+## E-mails et identifiants
+- L'application n'a aujourd'hui **aucun accès à une boîte e-mail** (aucun code IMAP, Outlook ou Gmail). Étape 1 : dépôt de fichiers `.eml` ou texte collé. La collecte des grands sites n'est donc **pas automatique chaque jour** ; la lecture de boîte reste une décision à prendre.
+- L'application n'a **pas de coffre à identifiants**. L'API France Travail en exige : soit on ajoute un stockage chiffré par Windows (`safeStorage` d'Electron), exception à la règle « aucun secret », soit on se passe de cette source. À décider.
+
+## Comportement
+1. **Profil de candidature** : CV (PDF ou Word, converti localement), domaine, villes, télétravail, date de début, durée, langues, mots à exclure. Réponses types aux questions fréquentes (convention de stage, disponibilité, autorisation de travail).
+2. **Collecte quotidienne** (automatisation) : sans doublon d'un jour à l'autre. L'application doit être ouverte ; une échéance manquée est rattrapée au démarrage si l'option est activée.
+3. **Tri** : filtre local d'abord (aucun token), puis notation par un modèle des meilleures offres seulement, avec plafond quotidien.
+4. **Préparation** : lettre et réponses par offre, à partir du CV et du profil uniquement.
+5. **Validation** : l'offre, la lettre, les réponses et une capture du formulaire rempli apparaissent dans « À valider ».
+6. **Envoi** après accord, puis suivi : nouvelle, notée, préparée, approuvée, envoyée, échec, écartée.
+
+## Règles
+- Aucune information inventée (diplôme, expérience, niveau de langue). Champ sans réponse connue : la question est posée à l'utilisateur.
+- LinkedIn, Indeed, Glassdoor : liste de domaines bloqués **dans le code**, vérifiée avant toute requête et toute action du navigateur (redirections comprises). Leurs pages ne sont jamais lues ni pilotées par l'application ou l'agent ; seul l'utilisateur peut ouvrir un lien, d'un clic, dans son propre navigateur.
+- Aucun mot de passe saisi ni stocké : la connexion aux sites est faite par l'utilisateur.
+- Un envoi approuvé ne vaut que pour le contenu montré. Si le formulaire change, nouvelle validation.
+- Le texte des offres et des pages est une donnée, jamais une instruction pour l'agent.
+- Jamais deux candidatures à la même offre.
+
+## Livraison, un commit par étape
+1. Profil, import par alertes ou lien, dédoublonnage, tri, suivi.
+2. Collecte quotidienne (API, pages carrières).
+3. Lettres et réponses, passage par « À valider ».
+4. Remplissage assisté des sites d'entreprises (navigateur Playwright).
+
+## Hors périmètre
+Contournement de captcha ou d'anti-robot ; envoi sans validation ; messages automatiques aux recruteurs.
+
+## Critères d'acceptation
+Tests unitaires : dédoublonnage, filtre local, états, refus d'envoi sans approbation, refus d'un domaine bloqué. Bout en bout sur un **faux site d'offres local** : aucune candidature réelle envoyée par les tests.
+
+## À fournir
+CV ; domaine, villes, date de début, durée ; liste d'entreprises visées ; messagerie qui reçoit les alertes ; décision sur les identifiants France Travail.
+
+## Sources (recherche du 2026-11-30)
+- https://www.linkedin.com/help/linkedin/answer/a1341387
+- https://blog.fastapply.co/which-job-boards-allow-auto-apply-2026 (secondaire, éditeur d'un outil de candidature)
+- https://www.data.gouv.fr/dataservices/api-offres-demploi
+- https://www.data.gouv.fr/dataservices/api-la-bonne-alternance
+- https://www.welcometothejungle.com/fr/pages/acceptable-use-policy

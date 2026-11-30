@@ -89,6 +89,7 @@ ALTER TABLE conversations ADD COLUMN ext_disabled TEXT;`,
 CREATE TABLE knowledge_docs (id TEXT PRIMARY KEY, kb_id TEXT NOT NULL REFERENCES knowledge_bases(id) ON DELETE CASCADE, name TEXT NOT NULL, chars INTEGER NOT NULL, created_at TEXT NOT NULL);
 CREATE VIRTUAL TABLE kb_fts USING fts5(text, doc_id UNINDEXED, kb_id UNINDEXED, tokenize='unicode61 remove_diacritics 2');
 ALTER TABLE conversations ADD COLUMN kb_id TEXT;`,
+`CREATE TABLE job_offers (id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, sig TEXT NOT NULL, title TEXT NOT NULL, company TEXT NOT NULL, location TEXT NOT NULL, url TEXT NOT NULL, source TEXT NOT NULL, text TEXT NOT NULL, status TEXT NOT NULL, applied_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);`,
 ];
 
 export const MIGRATION_COUNT = () => MIGRATIONS.length;

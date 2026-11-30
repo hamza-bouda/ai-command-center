@@ -1,0 +1,181 @@
+import { copyFileSync, mkdirSync, statSync, readFileSync } from "node:fs";
+import { basename, extname, join } from "node:path";
+import { DB, all, one, run, uid, now } from "./db.js";
+import { getSetting, setSetting } from "./settings.js";
+
+/** Candidatures de stage, étape 1 : profil, import d'offres (alertes .eml ou texte collé), dédoublonnage, tri local (aucun token), suivi.
+ *  Aucune page de recrutement n'est lue ni pilotée ici : tout vient de ce que l'utilisateur dépose. */
+
+export const JOB_STATUSES = ["new", "kept", "applied", "dismissed"] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
+export interface JobProfile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null }
+export const EMPTY_PROFILE: JobProfile = { keywords: [], locations: [], excludes: [], startDate: "", durationMonths: null, cvName: null, cvReadable: null };
+export interface OfferInput { title: string; company?: string; location?: string; url?: string; text?: string; source?: string }
+export interface Score { score: number | null; excluded: boolean; reasons: string[] }
+export interface Offer extends Score { id: string; title: string; company: string; location: string; url: string; source: string; text: string; status: JobStatus; manualOnly: boolean; appliedAt: string | null; createdAt: string }
+
+export const MAX_OFFERS = 5000; export const MAX_EML_BYTES = 5 * 1024 * 1024; export const MAX_OFFERS_PER_EMAIL = 100; export const MAX_OFFER_TEXT = 20_000;
+const SETTING = "jobs.profile";
+
+const norm = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const clip = (s: unknown, n: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+const hasWord = (haystack: string, needle: string) => { const n = norm(needle); return !!n && new RegExp(`(^|[^a-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(haystack); };
+
+// ---- sites ----
+/** Sites où l'application ne doit jamais lire ni remplir quoi que ce soit (voir docs/specs/12-candidatures.md). */
+export const BLOCKED_SITES = ["linkedin", "indeed", "glassdoor"] as const;
+const hostOf = (url: string) => { try { const u = new URL(url); return u.protocol === "https:" || u.protocol === "http:" ? u.hostname.toLowerCase().replace(/\.$/, "") : ""; } catch { return ""; } };
+/** Nom de marque suivi de son extension : indeed.com, fr.indeed.com, glassdoor.co.uk, mais pas indeed.exemple.fr. */
+const brandOf = (host: string, brand: string) => new RegExp(`(^|\\.)${brand}\\.(com|fr|co\\.[a-z]{2}|com\\.[a-z]{2}|[a-z]{2})$`).test(host);
+export function isBlockedSite(url: string): boolean { const h = hostOf(url); return !!h && (BLOCKED_SITES.some((b) => brandOf(h, b)) || h === "lnkd.in"); }
+export function sourceOf(url: string): string {
+  const h = hostOf(url); if (!h) return "Saisie manuelle";
+  if (brandOf(h, "linkedin") || h === "lnkd.in") return "LinkedIn"; if (brandOf(h, "indeed")) return "Indeed"; if (brandOf(h, "glassdoor")) return "Glassdoor";
+  if (brandOf(h, "welcometothejungle")) return "Welcome to the Jungle"; if (brandOf(h, "hellowork")) return "HelloWork"; if (brandOf(h, "francetravail")) return "France Travail";
+  return h.replace(/^www\./, "");
+}
+
+// ---- dédoublonnage ----
+/** Adresse canonique : identifiant de l'offre pour les grands sites, sinon l'adresse sans les paramètres de suivi. */
+export function canonicalUrl(url: string): string {
+  const h = hostOf(url); if (!h) return "";
+  const u = new URL(url); const q = (k: string) => u.searchParams.get(k);
+  if (brandOf(h, "linkedin")) { const id = /\/jobs\/view\/(?:[^/]*?-)?(\d{6,})/.exec(u.pathname)?.[1] ?? q("currentJobId"); if (id) return `linkedin:${id}`; }
+  if (brandOf(h, "indeed")) { const id = q("jk") ?? q("vjk"); if (id) return `indeed:${id}`; }
+  if (brandOf(h, "glassdoor")) { const id = q("jl") ?? q("jobListingId"); if (id) return `glassdoor:${id}`; }
+  const keep = [...u.searchParams].filter(([k]) => !/^(utm_|trk|tracking|ref|src|source|from|mc_|gclid|fbclid|email|token|sig)/i.test(k)).sort(([a], [b]) => a.localeCompare(b));
+  return h.replace(/^www\./, "") + u.pathname.replace(/\/+$/, "") + (keep.length ? "?" + new URLSearchParams(keep).toString() : "");
+}
+/** Signature titre + entreprise + lieu : repère la même offre publiée sur deux sites. Vide si l'entreprise est inconnue. */
+export function offerSignature(o: OfferInput): string { return o.company?.trim() ? [o.title, o.company, o.location ?? ""].map((x) => norm(x).replace(/\b[hf]\s*\/\s*[hf]\b/g, "").replace(/[^a-z0-9]+/g, " ").trim()).join("|") : ""; }
+
+// ---- tri local ----
+export function scoreOffer(p: JobProfile, o: { title: string; text?: string; location?: string }): Score {
+  const title = norm(o.title); const body = norm(`${o.title} ${o.text ?? ""} ${o.location ?? ""}`); const isStage = /(^|[^a-z])(stage|stagiaire|intern|internship|pfe)($|[^a-z])/.test(body);
+  const banned = p.excludes.filter((w) => hasWord(body, w));
+  if (banned.length) return { score: 0, excluded: true, reasons: [`Contient un mot exclu : ${banned.join(", ")}`] };
+  if (!isStage && /(^|[^a-z])(alternance|alternant|apprentissage|apprenti|cdi|cdd|freelance)($|[^a-z])/.test(title)) return { score: 0, excluded: true, reasons: ["Ce n'est pas un stage d'après le titre"] };
+  if (!p.keywords.length) return { score: null, excluded: false, reasons: ["Ajoutez des mots-clés au profil pour trier les offres"] };
+  const inTitle = p.keywords.filter((w) => hasWord(title, w)); const inText = p.keywords.filter((w) => !inTitle.includes(w) && hasWord(body, w));
+  const place = p.locations.filter((w) => hasWord(norm(o.location || o.text), w));
+  const reasons: string[] = []; if (inTitle.length) reasons.push(`Dans le titre : ${inTitle.join(", ")}`); if (inText.length) reasons.push(`Dans l'offre : ${inText.join(", ")}`); if (isStage) reasons.push("Stage mentionné"); if (place.length) reasons.push(`Lieu : ${place.join(", ")}`);
+  const score = Math.min(100, Math.min(60, inTitle.length * 30) + Math.min(20, inText.length * 5) + (isStage ? 10 : 0) + (place.length ? 10 : 0));
+  return { score, excluded: false, reasons: reasons.length ? reasons : ["Aucun mot-clé du profil trouvé"] };
+}
+
+// ---- e-mails d'alerte ----
+const decodeBytes = (buf: Buffer, charset: string) => { try { return new TextDecoder(charset || "utf-8").decode(buf); } catch { return buf.toString("utf8"); } };
+const qp = (s: string) => Buffer.from(s.replace(/=\r?\n/g, "").replace(/=([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))), "latin1");
+/** Lecture MIME minimale (multipart imbriqué, quoted-printable, base64). `raw` est la source lue en latin1, donc octet pour octet. */
+export function parseEml(raw: string, depth = 0): { subject: string; html: string; text: string } {
+  const cut = /\r?\n\r?\n/.exec(raw); const head = (cut ? raw.slice(0, cut.index) : raw).replace(/\r?\n[ \t]+/g, " "); const body = cut ? raw.slice(cut.index + cut[0].length) : "";
+  const header = (n: string) => new RegExp(`^${n}:\\s*(.*)$`, "im").exec(head)?.[1]?.trim() ?? "";
+  const subject = header("Subject").replace(/\?=\s+=\?/g, "?==?").replace(/=\?([^?]+)\?([bqBQ])\?([^?]*)\?=/g, (_, cs, enc, data) => decodeBytes(enc.toLowerCase() === "b" ? Buffer.from(data, "base64") : qp(data.replace(/_/g, " ")), cs));
+  const type = header("Content-Type") || "text/plain"; const out = { subject, html: "", text: "" };
+  const boundary = /boundary="?([^";]+)"?/i.exec(type)?.[1];
+  if (/^multipart\//i.test(type) && boundary && depth < 5) {
+    for (const part of body.split(`--${boundary}`).slice(1)) { if (part.startsWith("--")) break; const p = parseEml(part.replace(/^\r?\n/, ""), depth + 1); out.html ||= p.html; out.text ||= p.text; }
+    return out;
+  }
+  const enc = header("Content-Transfer-Encoding").toLowerCase(); const bytes = enc === "base64" ? Buffer.from(body.replace(/\s+/g, ""), "base64") : enc === "quoted-printable" ? qp(body) : Buffer.from(body, "latin1");
+  const content = decodeBytes(bytes, /charset="?([^";\s]+)"?/i.exec(type)?.[1] ?? "utf-8");
+  if (/^text\/html/i.test(type)) out.html = content; else if (/^text\/plain/i.test(type)) out.text = content;
+  return out;
+}
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", eacute: "é", egrave: "è", ecirc: "ê", agrave: "à", ccedil: "ç", ocirc: "ô", icirc: "î", ugrave: "ù", rsquo: "’", ndash: "–", mdash: "—", middot: "·" };
+const unescapeHtml = (s: string) => s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) => { if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? m; const n = e[1]?.toLowerCase() === "x" ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m; });
+/** Un lien d'offre reconnu, par site. Les autres liens (désabonnement, profil, publicités) sont ignorés. */
+const OFFER_LINK: [string, RegExp][] = [["linkedin", /\/jobs\/view\//], ["indeed", /\/(viewjob|rc\/clk|pagead\/clk)/], ["glassdoor", /\/(job-listing|partner\/jobListing)/i], ["welcometothejungle", /\/jobs\/[^/?]+/], ["hellowork", /\/emplois?\/\d+/]];
+export const isOfferLink = (url: string) => { const h = hostOf(url); return !!h && OFFER_LINK.some(([brand, path]) => brandOf(h, brand) && path.test(new URL(url).pathname)); };
+/** Offres d'une alerte : chaque lien d'offre reconnu ; son texte donne titre, puis entreprise et lieu s'ils suivent. */
+export function offersFromEmail(html: string): OfferInput[] {
+  const found = new Map<string, OfferInput>();
+  for (const m of html.matchAll(/<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const url = unescapeHtml(m[1] ?? m[2] ?? "").trim(); if (!isOfferLink(url)) continue;
+    const lines = unescapeHtml((m[3] ?? "").replace(/<(style|script)[\s\S]*?<\/\1>/gi, "").replace(/<\/?(br|p|div|tr|td|table|li|h\d)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, "")).split("\n").map((l) => clip(l, 200)).filter(Boolean);
+    if (!lines.length || /^(voir|postuler|view|apply|see)\b/i.test(lines[0]!)) continue;
+    const [company, location] = lines[1]?.includes(" · ") ? lines[1].split(" · ") : [lines[1], lines[2]];
+    const key = canonicalUrl(url); if (!found.has(key)) found.set(key, { title: lines[0]!, company: company ?? "", location: location ?? "", url, text: lines.join("\n") });
+    if (found.size >= MAX_OFFERS_PER_EMAIL) break;
+  }
+  return [...found.values()];
+}
+
+// ---- CV ----
+const SKILLS = ["data engineer", "data engineering", "data analyst", "data scientist", "data science", "machine learning", "deep learning", "intelligence artificielle", "IA", "LLM", "RAG", "computer vision", "vision par ordinateur", "business intelligence", "power bi", "ETL", "python", "SQL", "java", "javascript", "typescript", "react", "backend", "frontend", "full stack", "devops", "cloud", "AWS", "Azure", "docker", "spark", "cybersécurité", "embarqué", "réseaux", "marketing", "finance", "comptabilité", "ressources humaines", "communication", "design", "logistique", "génie civil", "mécanique"];
+const MONTHS = "janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre";
+/** Suggestions tirées du texte du CV (règles locales) : l'utilisateur les corrige avant de les enregistrer. */
+export function suggestFromCv(text: string): { keywords: string[]; startDate: string; durationMonths: number | null } {
+  const t = norm(text);
+  const keywords = SKILLS.map((k) => [k, t.split(norm(k)).length - 1] as const).filter(([k]) => hasWord(t, k)).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k]) => k);
+  const start = new RegExp(`(?:disponible|à partir|dès|début)[^.\\n]{0,30}?((?:${MONTHS}) 20\\d{2})`, "i").exec(text)?.[1] ?? "";
+  const dur = /stage[^.\n]{0,30}?(\d{1,2})\s*mois/i.exec(text)?.[1];
+  return { keywords, startDate: start, durationMonths: dur ? Number(dur) : null };
+}
+
+const cleanList = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map((x) => clip(x, 60)).filter(Boolean))].slice(0, 40);
+
+export class Jobs {
+  constructor(private db: DB, private dir: string, private convert: (file: string) => Promise<string>) {}
+
+  profile(): JobProfile { return { ...EMPTY_PROFILE, ...getSetting<Partial<JobProfile>>(this.db, SETTING, {}) }; }
+  saveProfile(p: Partial<JobProfile>): JobProfile {
+    const cur = this.profile(); const months = Number(p.durationMonths);
+    const next: JobProfile = { ...cur,
+      keywords: p.keywords ? cleanList(p.keywords) : cur.keywords, locations: p.locations ? cleanList(p.locations) : cur.locations, excludes: p.excludes ? cleanList(p.excludes) : cur.excludes,
+      startDate: p.startDate !== undefined ? clip(p.startDate, 60) : cur.startDate, durationMonths: p.durationMonths === undefined ? cur.durationMonths : months >= 1 && months <= 24 ? Math.round(months) : null };
+    setSetting(this.db, SETTING, next); return next;
+  }
+  /** Copie le CV dans le dossier de l'application et vérifie qu'il contient du texte (sinon les logiciels de tri des recruteurs le lisent vide). */
+  async setCv(path: string): Promise<{ profile: JobProfile; warning?: string; suggestions?: ReturnType<typeof suggestFromCv> }> {
+    const ext = extname(path).toLowerCase(); if (![".pdf", ".docx"].includes(ext)) throw new Error("Le CV doit être un fichier PDF ou Word (.docx).");
+    const st = statSync(path); if (!st.isFile() || st.size > 15 * 1024 * 1024) throw new Error("CV introuvable ou trop volumineux (15 Mo maximum).");
+    mkdirSync(this.dir, { recursive: true }); copyFileSync(path, join(this.dir, "cv" + ext));
+    let text = ""; let warning: string | undefined; let readable: boolean | null = null;
+    try { text = await this.convert(path); readable = true; }
+    catch (e: any) { const m = String(e.message); readable = /Aucun texte extrait/.test(m) ? false : null; warning = readable === false ? "Ce CV ne contient aucun texte lisible (image ou texte vectorisé) : les logiciels de tri des recruteurs risquent de le lire vide. Utilisez une version exportée avec du texte sélectionnable." : `CV enregistré, mais son contenu n'a pas pu être vérifié : ${m}`; }
+    const next = { ...this.profile(), cvName: basename(path), cvReadable: readable }; setSetting(this.db, SETTING, next);
+    return { profile: next, warning, suggestions: text ? suggestFromCv(text) : undefined };
+  }
+
+  /** Ajoute une offre si elle est nouvelle (même adresse ou même titre + entreprise + lieu = doublon). */
+  add(o: OfferInput): { added: boolean; id: string } {
+    const title = clip(o.title, 200); if (!title) throw new Error("Le titre de l'offre est obligatoire.");
+    const url = String(o.url ?? "").trim().slice(0, 2000); if (url && !hostOf(url)) throw new Error("Adresse invalide : elle doit commencer par https://.");
+    const company = clip(o.company, 120); const location = clip(o.location, 120); const text = String(o.text ?? "").trim().slice(0, MAX_OFFER_TEXT);
+    const sig = offerSignature({ title, company, location });
+    const key = url ? canonicalUrl(url) : "manual:" + (sig || norm(`${title}|${text}`).slice(0, 500));
+    const twin = one<any>(this.db, "SELECT id FROM job_offers WHERE key=? OR (?<>'' AND sig=?)", key, sig, sig); if (twin) return { added: false, id: twin.id };
+    if (one<any>(this.db, "SELECT COUNT(*) c FROM job_offers")!.c >= MAX_OFFERS) throw new Error(`${MAX_OFFERS} offres maximum.`);
+    const id = uid(); const at = now();
+    run(this.db, "INSERT INTO job_offers (id,key,sig,title,company,location,url,source,text,status,applied_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", id, key, sig, title, company, location, url, o.source || sourceOf(url), text, "new", null, at, at);
+    return { added: true, id };
+  }
+  importEml(paths: string[]): { added: number; duplicates: number; skipped: { name: string; reason: string }[] } {
+    const out = { added: 0, duplicates: 0, skipped: [] as { name: string; reason: string }[] };
+    for (const p of paths.slice(0, 50)) {
+      const name = basename(p);
+      try {
+        if (extname(p).toLowerCase() !== ".eml") throw new Error("Seuls les fichiers .eml sont lus.");
+        if (statSync(p).size > MAX_EML_BYTES) throw new Error("E-mail trop volumineux (5 Mo maximum).");
+        const offers = offersFromEmail(parseEml(readFileSync(p).toString("latin1")).html);
+        if (!offers.length) throw new Error("Aucun lien d'offre reconnu dans cet e-mail : collez le texte de l'offre à la place.");
+        for (const o of offers) this.add(o).added ? out.added++ : out.duplicates++;
+      } catch (e: any) { out.skipped.push({ name, reason: String(e.message) }); }
+    }
+    return out;
+  }
+  /** Offres triées par pertinence selon le profil actuel (recalculé à chaque lecture : changer le profil re-trie tout). */
+  list(): Offer[] {
+    const p = this.profile();
+    return all<any>(this.db, "SELECT * FROM job_offers ORDER BY created_at DESC")
+      .map((r): Offer => ({ id: r.id, title: r.title, company: r.company, location: r.location, url: r.url, source: r.source, text: r.text, status: r.status, appliedAt: r.applied_at, createdAt: r.created_at, manualOnly: isBlockedSite(r.url), ...scoreOffer(p, r) }))
+      .sort((a, b) => Number(a.excluded) - Number(b.excluded) || (b.score ?? -1) - (a.score ?? -1) || b.createdAt.localeCompare(a.createdAt));
+  }
+  url(id: string): string | undefined { return one<any>(this.db, "SELECT url FROM job_offers WHERE id=?", id)?.url || undefined; }
+  setStatus(id: string, status: JobStatus) {
+    if (!JOB_STATUSES.includes(status)) throw new Error("État inconnu.");
+    const cur = one<any>(this.db, "SELECT * FROM job_offers WHERE id=?", id); if (!cur) throw new Error("Offre introuvable.");
+    run(this.db, "UPDATE job_offers SET status=?, applied_at=?, updated_at=? WHERE id=?", status, status === "applied" ? cur.applied_at ?? now() : null, now(), id);
+  }
+}

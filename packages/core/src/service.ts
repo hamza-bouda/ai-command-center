@@ -16,7 +16,7 @@ import { Works } from "./works.js";
 import { describePolicy, policyFor, EXPERIENCE_MODES, type ExperienceMode } from "./policies.js";
 import { Quality, CHECK_KINDS, type CheckKind } from "./quality.js";
 import { Automations } from "./automations.js";
-import { Extensions } from "./extensions.js"; import { Profile } from "./profile.js"; import { UserMemory } from "./usermemory.js"; import { Knowledge } from "./knowledge.js"; import { Library } from "./library.js"; import { DocConverter } from "./convert.js";
+import { Jobs } from "./jobs.js"; import { Extensions } from "./extensions.js"; import { Profile } from "./profile.js"; import { UserMemory } from "./usermemory.js"; import { Knowledge } from "./knowledge.js"; import { Library } from "./library.js"; import { DocConverter } from "./convert.js";
 import { Workflows } from "./workflows.js";
 import { Comparisons } from "./comparison.js";
 import { ProjectMemory, listMcpCached, listSkills, backupTo, autoBackup, inspectBackup as inspectBackupRaw, stageRestore, applyPendingRestore } from "./system.js";
@@ -48,7 +48,7 @@ export function createCore(opts: { dataDir: string; dbFile?: string; adapters?: 
   const orchestrator = new Orchestrator(db, bus, exec, (p) => providerStatus(p)); orchestrator.reconcile(); orchestrator.backfillHandoffSizes();
   const catalog = new AICatalog(db, adapters, (p) => providerStatus(p));
   let worksRef: Works | undefined;
-  const extensions = new Extensions(db); const profile = new Profile(db, (k, v) => setSetting(db, k, v)); const knowledge = new Knowledge(db); const userMemory = new UserMemory(db, (k, v) => setSetting(db, k, v)); const library = new Library(db); const converter = new DocConverter(opts.dataDir, bus);
+  const extensions = new Extensions(db); const profile = new Profile(db, (k, v) => setSetting(db, k, v)); const knowledge = new Knowledge(db); const userMemory = new UserMemory(db, (k, v) => setSetting(db, k, v)); const library = new Library(db); const converter = new DocConverter(opts.dataDir, bus); const jobs = new Jobs(db, join(opts.dataDir, "jobs"), async (file) => (await converter.convert(file)).markdown);
   const conversations = new Conversations(db, bus, exec, catalog, opts.dataDir, (id) => (id ? worksRef?.dirOf(id) : undefined), extensions, profile, userMemory, knowledge);
   const works = (worksRef = new Works(db, conversations, opts.dataDir));
   bus.on((e) => { if (e.type === "conversation.message") { const w = one<any>(db, "SELECT id FROM works WHERE conversation_id=?", String(e.payload.id)); if (w) works.syncDeliverables(w.id); } });
@@ -93,6 +93,7 @@ export function createCore(opts: { dataDir: string; dbFile?: string; adapters?: 
   return {
     db, bus, exec, recovered, terminals, orchestrator, conversations, works, workflows, comparisons, memory, restored, quality, automations, extensions, converter, profile, userMemory, knowledge, library,
     system: { mcp: (force?: boolean) => listMcpCached(!!force), skills: () => listSkills(), backup: (file: string) => backupTo(db, file), autoBackup: () => dbFile === ":memory:" ? null : autoBackup(db, opts.dataDir), backupsDir: join(opts.dataDir, "backups"), inspectBackup: (file: string) => inspectBackupRaw(file, MIGRATION_COUNT()), stageRestore: (file: string) => stageRestore(opts.dataDir, file) },
+    jobs,
     inbox: () => inboxItems(db),
     missions: { summary: (kind: "conversation" | "orchestration", id: string) => missionSummary(db, kind, id), list: (o: { limit?: number; status?: any } = {}) => listMissions(db, o), escalate: (conversationId: string) => { const g = escalationGoal(db, conversationId); return orchestrator.create({ projectId: g.projectId, goal: g.goal, mode: "assisted", plannerProvider: g.provider === "codex" ? "codex" : "claude" }); } },
     estimate: async (mode: string, provider: ProviderId) => { const e = estimateRun(db, { mode, provider }); const pa = (await routerAdvice(db, (p) => providerStatus(p), (p) => quotaOf(p), provider)).providers[provider]; return { estimate: e, advice: adviseEstimate(e, { usedPercent: pa.maxUsedPercent, limited: pa.limited, resetsAt: pa.resetsAt }, provider === "claude" ? "Claude" : "Codex") }; },

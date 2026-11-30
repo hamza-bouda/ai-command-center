@@ -1,0 +1,63 @@
+import { useEffect, useState } from "react";
+import { GraduationCap, FileText, Mail, Plus, ExternalLink, Star, Check, X, RotateCcw, AlertTriangle, Hand } from "lucide-react";
+import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui";
+
+interface Profile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null }
+interface Offer { id: string; title: string; company: string; location: string; url: string; source: string; text: string; status: "new" | "kept" | "applied" | "dismissed"; manualOnly: boolean; appliedAt: string | null; createdAt: string; score: number | null; excluded: boolean; reasons: string[] }
+const errMsg = (e: any) => String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+const join = (l: string[]) => l.join(", "); const split = (s: string) => s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+const TABS: [string, string, (o: Offer) => boolean][] = [["todo", "À voir", (o) => o.status === "new" && !o.excluded], ["kept", "Retenues", (o) => o.status === "kept"], ["applied", "Envoyées", (o) => o.status === "applied"], ["out", "Écartées", (o) => o.status === "dismissed" || (o.status === "new" && o.excluded)]];
+const EMPTY = { title: "", company: "", location: "", url: "", text: "" };
+
+/** Stages, étape 1 : profil, import des offres, tri local et suivi. L'application n'envoie aucune candidature. */
+export default function JobsPage() {
+  const { data: offers, reload } = useData<Offer[]>("jobs.list"); const { data: saved, reload: reloadProfile } = useData<Profile>("jobs.profile");
+  const [form, setForm] = useState({ keywords: "", locations: "", excludes: "", startDate: "", duration: "" }); const [warning, setWarning] = useState("");
+  const [tab, setTab] = useState("todo"); const [adding, setAdding] = useState(false); const [draft, setDraft] = useState(EMPTY); const [busy, setBusy] = useState(false);
+  // Le formulaire ne se recharge que si les critères enregistrés changent : ajouter un CV ne doit pas effacer les propositions.
+  const criteria = saved ? JSON.stringify([saved.keywords, saved.locations, saved.excludes, saved.startDate, saved.durationMonths]) : "";
+  useEffect(() => { if (saved) setForm({ keywords: join(saved.keywords), locations: join(saved.locations), excludes: join(saved.excludes), startDate: saved.startDate, duration: saved.durationMonths ? String(saved.durationMonths) : "" }); }, [criteria]);
+  const act = async (f: () => Promise<void>) => { setBusy(true); try { await f(); } catch (e: any) { toast(errMsg(e), "error"); } finally { setBusy(false); } };
+  const save = () => act(async () => { await api("jobs.saveProfile", { keywords: split(form.keywords), locations: split(form.locations), excludes: split(form.excludes), startDate: form.startDate, durationMonths: form.duration ? Number(form.duration) : null }); toast("Profil enregistré : les offres sont re-triées.", "success"); reloadProfile(); reload(); });
+  const pickCv = () => act(async () => {
+    const r = await api("jobs.pickCv"); if (!r) return; setWarning(r.warning ?? ""); reloadProfile();
+    const p = r.suggestions; if (!p) return;
+    setForm((f) => ({ ...f, keywords: f.keywords || join(p.keywords), startDate: f.startDate || p.startDate, duration: f.duration || (p.durationMonths ? String(p.durationMonths) : "") })); toast("CV ajouté. Relisez les critères proposés puis enregistrez.", "info");
+  });
+  const importEml = () => act(async () => { const r = await api("jobs.importEml"); if (!r) return; toast(`${r.added} offre(s) ajoutée(s), ${r.duplicates} déjà connue(s).`, r.added ? "success" : "info"); for (const s of r.skipped.slice(0, 3)) toast(`${s.name} : ${s.reason}`, "error"); reload(); });
+  const add = () => act(async () => { const r = await api("jobs.add", draft); toast(r.added ? "Offre ajoutée." : "Cette offre est déjà dans la liste.", r.added ? "success" : "info"); setAdding(false); setDraft(EMPTY); reload(); });
+  const status = (id: string, s: Offer["status"]) => act(async () => { await api("jobs.setStatus", id, s); reload(); });
+  const shown = (offers ?? []).filter(TABS.find((t) => t[0] === tab)![2]);
+  const field = (k: keyof typeof form, label: string, placeholder: string) => <label className="block"><span className="label">{label}</span><input className="input" value={form[k]} placeholder={placeholder} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>;
+  const cvName = saved?.cvName;
+  return <div className="h-full overflow-auto"><div className="max-w-[920px] mx-auto px-8 py-8">
+    <PageHeader title="Stages" sub="Importez vos alertes ou collez une offre : l'application dédoublonne et trie d'après votre profil, sur votre ordinateur. Elle n'envoie aucune candidature."
+      actions={<><button className="btn" disabled={busy} onClick={() => void importEml()}><Mail size={14} />Importer des e-mails (.eml)</button><button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={14} />Ajouter une offre</button></>} />
+    <form className="card p-4" onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="Profil de candidature">
+      <div className="flex items-center gap-3 flex-wrap mb-3"><h2 className="text-[15px] font-semibold">Mon profil</h2><span className="text-xs text-muted">{cvName ? `CV : ${cvName}` : "Aucun CV ajouté"}</span>
+        <button type="button" className="btn btn-sm ml-auto" disabled={busy} onClick={() => void pickCv()}><FileText size={14} />{cvName ? "Remplacer le CV" : "Ajouter mon CV"}</button></div>
+      {(warning || saved?.cvReadable === false) && <p role="alert" className="text-xs text-warning flex gap-2 mb-3"><AlertTriangle size={14} className="shrink-0" aria-hidden />{warning || "Ce CV ne contient aucun texte lisible : les logiciels de tri des recruteurs risquent de le lire vide."}</p>}
+      <div className="grid gap-3 sm:grid-cols-2">{field("keywords", "Mots-clés (séparés par des virgules)", "data engineer, python, ETL")}{field("locations", "Villes ou régions préférées", "Lille, Paris, télétravail")}{field("excludes", "Mots à exclure", "commercial, 2 mois")}
+        <div className="grid grid-cols-2 gap-3">{field("startDate", "Début", "mars 2027")}{field("duration", "Durée (mois)", "6")}</div></div>
+      <div className="flex justify-end mt-3"><button className="btn btn-sm btn-primary" disabled={busy}>Enregistrer le profil</button></div></form>
+    <div className="flex gap-2 mt-6 flex-wrap" role="tablist" aria-label="Suivi des offres">{TABS.map(([id, label, f]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`btn btn-sm ${tab === id ? "btn-primary" : ""}`} onClick={() => setTab(id)}>{label}<span className="tnum">{(offers ?? []).filter(f).length}</span></button>)}</div>
+    {!offers ? null : !shown.length ? <EmptyState icon={GraduationCap} title={offers.length ? "Aucune offre dans cette liste" : "Aucune offre pour l'instant"} desc={offers.length ? undefined : "Enregistrez un e-mail d'alerte au format .eml puis importez-le, ou ajoutez une offre en collant son texte."} />
+      : <ul className="space-y-3 mt-3" aria-label="Offres">{shown.map((o) => <li key={o.id} className="card p-4">
+        <div className="flex items-start gap-3"><span className="tnum shrink-0 w-11 h-9 rounded-lg bg-accent-subtle text-accent grid place-items-center text-[13px] font-semibold" title="Pertinence sur 100, d'après votre profil">{o.score ?? "—"}</span>
+          <div className="min-w-0 flex-1"><p className="text-[14px] font-medium break-words">{o.title}</p>
+            <p className="text-xs text-muted break-words">{[o.company, o.location, o.source, ago(o.createdAt)].filter(Boolean).join(" · ")}</p>
+            <p className="text-2xs text-muted mt-1 break-words">{o.reasons.join(" · ")}</p>
+            {o.manualOnly && <p className="text-2xs text-muted mt-1 flex gap-1.5 items-center"><Hand size={12} aria-hidden />{o.source} : candidature à envoyer vous-même sur le site.</p>}
+            {o.text && <details className="mt-1.5"><summary className="text-xs text-fg2 cursor-pointer">Voir le texte</summary><p className="text-xs text-muted whitespace-pre-wrap break-words mt-1 max-h-64 overflow-auto">{o.text}</p></details>}
+            <div className="flex items-center gap-2 mt-3 flex-wrap">
+              {o.url && <button className="btn btn-sm" onClick={() => void act(() => api("jobs.open", o.id))}><ExternalLink size={14} />Ouvrir dans mon navigateur</button>}
+              {o.status !== "kept" && o.status !== "applied" && <button className="btn btn-sm" disabled={busy} onClick={() => void status(o.id, "kept")}><Star size={14} />Retenir</button>}
+              {o.status !== "applied" && <button className="btn btn-sm" disabled={busy} onClick={() => void status(o.id, "applied")}><Check size={14} />J'ai postulé</button>}
+              {o.status !== "dismissed" && o.status !== "applied" && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void status(o.id, "dismissed")}><X size={14} />Écarter</button>}
+              {o.status !== "new" && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void status(o.id, "new")}><RotateCcw size={14} />Remettre « À voir »</button>}
+              {o.appliedAt && <span className="text-2xs text-muted">Candidature notée le {new Date(o.appliedAt).toLocaleDateString("fr-FR")}</span>}</div></div></div></li>)}</ul>}
+    <Modal open={adding} onClose={() => setAdding(false)} title="Ajouter une offre" footer={<><button className="btn" onClick={() => setAdding(false)}>Annuler</button><button className="btn btn-primary" disabled={busy || !draft.title.trim()} onClick={() => void add()}>Ajouter</button></>}>
+      <div className="space-y-3">{([["title", "Intitulé"], ["company", "Entreprise"], ["location", "Lieu"], ["url", "Lien (facultatif, jamais lu par l'application)"]] as const).map(([k, label]) => <label key={k} className="block"><span className="label">{label}</span><input className="input" value={draft[k]} autoFocus={k === "title"} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} /></label>)}
+        <label className="block"><span className="label">Texte de l'offre</span><textarea className="input" rows={6} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} /></label></div></Modal>
+  </div></div>;
+}

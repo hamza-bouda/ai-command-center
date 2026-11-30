@@ -147,6 +147,10 @@ export const scenarios = {
     await t.clickText("En cours", "button"); await t.sleep(900);
     check("filtre « En cours » : la mission inactive disparaît", !(await t.ev(`document.body.innerText.includes("Mission de test e2e")`)));
     const list = await t.api("missions.list", {}); check("missions.list répond", Array.isArray(list) && list.some((m) => m.id === id));
+    await t.go("/missions"); await t.waitFor(`document.body.innerText.includes("Mission de test e2e")`, 8000);
+    await t.ev(`document.querySelector('button[aria-label^="Résumé : Mission de test e2e"]')?.click()`);
+    check("résumé : mission jamais lancée", await t.waitFor(`document.body.innerText.includes("Rien n'a encore été lancé.") && document.body.innerText.includes("Ouvrir la conversation")`, 6000));
+    const sm = await t.api("missions.summary", "conversation", id); check("missions.summary répond avec des mesures", sm.outcome === "empty" && sm.stats.tokens === 0);
     const r = await t.ev(`window.acc.call("missions.escalate", ${JSON.stringify(id)}).then(()=>"ok").catch(e=>String(e.message))`); check("escalade d'une conversation Chat refusée clairement", String(r).includes("Code"), String(r).slice(0, 80));
   },
 

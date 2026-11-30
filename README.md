@@ -379,3 +379,7 @@ Page **Missions** : conversations Chat/Work/Code et orchestrations multi-agents 
 ## Bascule automatique à la limite (Chat)
 
 Réglage **désactivé par défaut** (Paramètres › Application) : en Chat, si un fournisseur atteint sa limite d'abonnement, le dernier message est renvoyé une fois à l'autre (contexte transmis), avec notification et trace. Pas en Work/Code, pas avec pièce jointe, pas de boucle. Spécification : `docs/specs/05-bascule-auto.md`. Vérifié : 13 tests de décision + 5 tests d'intégration avec faux fournisseurs ; **jamais déclenché par une vraie limite d'abonnement**.
+
+## Résumé de fin de mission
+
+Bouton **Résumé** dans Missions : fait, reste à faire, fichiers touchés, consommation mesurée et actions (reprendre, relancer une étape bloquée, arrêter). Le résumé est calculé localement (aucun token). **Il n'y a pas d'« Annuler tout »** : l'application ne peut pas défaire des fichiers modifiés (utilisez Git) ; « Arrêter » n'annule que ce qui est en cours. Spécification : `docs/specs/10-resume-de-mission.md`. Vérifié : 13 tests ; bout en bout sur l'ouverture du panneau ; les actions Reprendre/Relancer/Arrêter n'ont pas été rejouées avec de vraies orchestrations.

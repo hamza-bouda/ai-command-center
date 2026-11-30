@@ -124,7 +124,7 @@ function AllTasks() {
 export default function Orchestrator() {
   const t = useT(); const [sp, setSp] = useSearchParams(); const [view, setView] = useState<"orch" | "all">("orch"); const [creating, setCreating] = useState(false); const [sel, setSel] = useState<string>();
   const { data: list, err, loading, reload } = useData<any[]>("orch.list", [], { events: /orchestration|execution|task|usage/ }); const { data: projects } = useData<any[]>("projects.list", []);
-  useEffect(() => { if (sp.get("new")) { setCreating(true); sp.delete("new"); setSp(sp, { replace: true }); } }, [sp]);
+  useEffect(() => { if (sp.get("new")) { setCreating(true); sp.delete("new"); setSp(sp, { replace: true }); } const o = sp.get("open"); if (o) { setSel(o); sp.delete("open"); setSp(sp, { replace: true }); } }, [sp]);
   useEffect(() => { if (!sel && list?.length) setSel(list[0].id); }, [list, sel]);
   const cur = list?.find((o) => o.id === sel);
   return <Page title={t("orchestrator.title")} sub="Un objectif, un plan en graphe, des agents Claude et Codex qui collaborent par handoffs explicites." wide actions={<><Segmented label="Vue" value={view} onChange={setView} options={[["orch", "Orchestrations"], ["all", "Toutes les tâches"]]} /><button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} />Nouvelle orchestration</button></>}>

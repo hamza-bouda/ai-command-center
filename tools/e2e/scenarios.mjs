@@ -139,5 +139,15 @@ export const scenarios = {
     check("entrée dans la barre latérale", await t.ev(`!![...document.querySelectorAll('aside a')].find(a=>(a.getAttribute('aria-label')||'')==='À valider')`));
     const list = await t.api("inbox.list"); check("inbox.list répond (liste vide)", Array.isArray(list) && list.length === 0);
   },
+
+  async missions(t, check) {
+    const id = await t.api("conv.create", { mode: "chat", provider: "claude", title: "Mission de test e2e" });
+    await t.go("/missions"); check("la conversation apparaît dans Missions", await t.waitFor(`document.body.innerText.includes("Mission de test e2e")`, 8000));
+    check("état commun affiché", await t.ev(`document.body.innerText.includes("Pas encore lancé")`));
+    await t.clickText("En cours", "button"); await t.sleep(900);
+    check("filtre « En cours » : la mission inactive disparaît", !(await t.ev(`document.body.innerText.includes("Mission de test e2e")`)));
+    const list = await t.api("missions.list", {}); check("missions.list répond", Array.isArray(list) && list.some((m) => m.id === id));
+    const r = await t.ev(`window.acc.call("missions.escalate", ${JSON.stringify(id)}).then(()=>"ok").catch(e=>String(e.message))`); check("escalade d'une conversation Chat refusée clairement", String(r).includes("Code"), String(r).slice(0, 80));
+  },
 };
 const realEdgeCount = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);

@@ -371,3 +371,7 @@ Sous l'entrée Auto, une ligne annonce la consommation **typique** d'après vos 
 ## Boîte « À valider »
 
 Une page unique (avec compteur dans la barre latérale et bandeau sur l'accueil) rassemble ce qui attend une décision : approbations d'agents, portes d'orchestration, plans à valider, changements isolés à relire. Les décisions utilisent les mêmes appels que les pages d'origine ; un plan ou une fusion n'est jamais validé d'un clic. Spécification : `docs/specs/06-a-valider.md`. Vérifié : 8 tests de la requête ; bout en bout seulement sur l'état vide (**aucune approbation Codex réelle n'a été rejouée**, cette fonction reste non testée en réel).
+
+## Missions (vue unifiée)
+
+Page **Missions** : conversations Chat/Work/Code et orchestrations multi-agents dans une seule liste, avec un état commun (*Il faut vous*, *En cours*, *Échec*, *Terminé*). Aucune table n'a été fusionnée : c'est une vue. Une conversation Code peut passer en **plan multi-agents** (l'orchestrateur propose un plan à partir d'un résumé de la conversation ; vous l'approuvez avant toute exécution). L'enregistrement en routine existe déjà dans l'orchestrateur. Les anciennes pages restent là, non regroupées sous « Avancé ». Spécification : `docs/specs/02-missions.md`. Vérifié : 10 tests ; bout en bout sur la liste, le filtre et le refus d'escalade ; **l'escalade réelle (planificateur Claude/Codex) n'a pas été rejouée**.

@@ -367,3 +367,7 @@ Un seul champ : l'application choisit **Chat, Work ou Code** par des règles loc
 ## Estimation avant lancement
 
 Sous l'entrée Auto, une ligne annonce la consommation **typique** d'après vos propres exécutions mesurées (même mode et fournisseur, 30 dernières, quartiles) et prévient quand la fenêtre d'abonnement est presque pleine. Sans historique : aucun chiffre inventé. Pas de conversion en pourcentage de quota (non exposée par les fournisseurs). Spécification : `docs/specs/07-estimation.md`. Vérifié : 12 tests et 2 contrôles de bout en bout (installation vierge) ; non comparé à une consommation réelle après coup.
+
+## Boîte « À valider »
+
+Une page unique (avec compteur dans la barre latérale et bandeau sur l'accueil) rassemble ce qui attend une décision : approbations d'agents, portes d'orchestration, plans à valider, changements isolés à relire. Les décisions utilisent les mêmes appels que les pages d'origine ; un plan ou une fusion n'est jamais validé d'un clic. Spécification : `docs/specs/06-a-valider.md`. Vérifié : 8 tests de la requête ; bout en bout seulement sur l'état vide (**aucune approbation Codex réelle n'a été rejouée**, cette fonction reste non testée en réel).

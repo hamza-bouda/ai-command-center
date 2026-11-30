@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { MessageSquare, Briefcase, Code2, ArrowUpRight, Command, Clock, Asterisk } from "lucide-react";
+import { MessageSquare, Briefcase, Code2, ArrowUpRight, Command, Clock, Asterisk, Inbox } from "lucide-react";
 import { useState } from "react"; import { AutoEntry } from "../components/AutoEntry"; import { RecipeGallery, type RecipePick } from "../components/RecipeGallery"; import { useData } from "../hooks"; import { ago } from "../api"; import { SpotCard } from "../ui";
 
 const MODES: [string, any, string, string, string, string][] = [
@@ -9,12 +9,13 @@ const MODES: [string, any, string, string, string, string][] = [
 ];
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? "Bonne nuit" : h < 18 ? "Bonjour" : "Bonsoir"; };
 export default function Home() {
-  const nav = useNavigate(); const [preset, setPreset] = useState<(RecipePick & { nonce: number }) | null>(null); const { data: cfg } = useData<any>("settings.all", []); const name = String(cfg?.["profile.name"] ?? "").trim();
+  const nav = useNavigate(); const { data: inbox } = useData<any[]>("inbox.list", [], { events: /execution|approval|orch|git/, every: 15000 }); const [preset, setPreset] = useState<(RecipePick & { nonce: number }) | null>(null); const { data: cfg } = useData<any>("settings.all", []); const name = String(cfg?.["profile.name"] ?? "").trim();
   const { data: chats } = useData<any[]>("conv.list", [{ mode: "chat" }], { events: /conversation/ }); const { data: works } = useData<any[]>("work.list", [{ status: "active" }], { events: /work|conversation/ }); const { data: codes } = useData<any[]>("conv.list", [{ mode: "code", submode: "direct" }], { events: /conversation/ });
   const recent = [...(chats ?? []).map((x) => ({ ...x, m: "chat" })), ...(works ?? []).map((x) => ({ ...x, m: "work" })), ...(codes ?? []).map((x) => ({ ...x, m: "code" }))].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at))).slice(0, 6);
   const href = (m: string, x: any) => m === "work" ? `/work?open=${x.id}` : `/${m}?open=${x.id}`; const ICON: Record<string, any> = { chat: MessageSquare, work: Briefcase, code: Code2 };
   return <div className="h-full overflow-auto"><div className="max-w-[920px] mx-auto px-8 pt-14 pb-12">
     <div className="anim-page"><h1 className="text-[38px] leading-tight flex items-center gap-3"><Asterisk size={34} strokeWidth={2.4} className="text-accent shrink-0" aria-hidden />{greeting()}{name ? `, ${name}` : ""}</h1><p className="text-fg2 mt-1.5 text-[15px]">Que voulez-vous faire ? Tout fonctionne avec vos abonnements Claude et ChatGPT.</p></div>
+    {!!inbox?.length && <Link to="/inbox" className="mt-6 card lift px-4 py-3 flex items-center gap-3 text-[13.5px]"><Inbox size={16} className="text-accent shrink-0" aria-hidden /><span><b>{inbox.length}</b> {inbox.length > 1 ? "éléments attendent" : "élément attend"} votre décision</span><ArrowUpRight size={15} className="ml-auto text-muted" aria-hidden /></Link>}
     <div className="mt-7"><AutoEntry preset={preset} /></div>
     <RecipeGallery onPick={(p) => { setPreset({ ...p, nonce: Date.now() }); window.scrollTo?.({ top: 0 }); }} />
     <div className="mt-10 text-xs font-semibold text-muted uppercase tracking-wider">Ou choisissez un mode</div>

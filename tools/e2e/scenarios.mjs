@@ -133,5 +133,11 @@ export const scenarios = {
     await t.ev(`(()=>{const ta=document.querySelector('textarea[aria-label="Message"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(ta,'Explique-moi la photosynthese');ta.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     check("installation vierge : pas de chiffre inventé", await t.waitFor(`(document.querySelector('[data-testid=estimate]')?.innerText||'').includes("Pas encore d'historique")`, 6000));
   },
+
+  async a_valider(t, check) {
+    await t.go("/inbox"); check("page À valider vide : message clair", await t.waitFor(`document.body.innerText.includes("Rien n'attend votre décision")`, 6000));
+    check("entrée dans la barre latérale", await t.ev(`!![...document.querySelectorAll('aside a')].find(a=>(a.getAttribute('aria-label')||'')==='À valider')`));
+    const list = await t.api("inbox.list"); check("inbox.list répond (liste vide)", Array.isArray(list) && list.length === 0);
+  },
 };
 const realEdgeCount = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);

@@ -20,7 +20,7 @@ import { Extensions } from "./extensions.js"; import { Profile } from "./profile
 import { Workflows } from "./workflows.js";
 import { Comparisons } from "./comparison.js";
 import { ProjectMemory, listMcpCached, listSkills, backupTo, autoBackup, inspectBackup as inspectBackupRaw, stageRestore, applyPendingRestore } from "./system.js";
-import { routerAdvice } from "./router.js"; import { estimateRun, adviseEstimate } from "./estimate.js";
+import { routerAdvice } from "./router.js"; import { estimateRun, adviseEstimate } from "./estimate.js"; import { inboxItems } from "./inbox.js";
 import { Orchestrator } from "./orchestrator.js";
 import { TerminalManager } from "./terminal.js";
 import { git, isGitRepo, currentBranch, createWorktree, worktreeChanges, worktreeDiff, mergeWorktree, listWorktrees } from "./git.js";
@@ -92,6 +92,7 @@ export function createCore(opts: { dataDir: string; dbFile?: string; adapters?: 
   return {
     db, bus, exec, recovered, terminals, orchestrator, conversations, works, workflows, comparisons, memory, restored, quality, automations, extensions, converter, profile, userMemory, knowledge, library,
     system: { mcp: (force?: boolean) => listMcpCached(!!force), skills: () => listSkills(), backup: (file: string) => backupTo(db, file), autoBackup: () => dbFile === ":memory:" ? null : autoBackup(db, opts.dataDir), backupsDir: join(opts.dataDir, "backups"), inspectBackup: (file: string) => inspectBackupRaw(file, MIGRATION_COUNT()), stageRestore: (file: string) => stageRestore(opts.dataDir, file) },
+    inbox: () => inboxItems(db),
     estimate: async (mode: string, provider: ProviderId) => { const e = estimateRun(db, { mode, provider }); const pa = (await routerAdvice(db, (p) => providerStatus(p), (p) => quotaOf(p), provider)).providers[provider]; return { estimate: e, advice: adviseEstimate(e, { usedPercent: pa.maxUsedPercent, limited: pa.limited, resetsAt: pa.resetsAt }, provider === "claude" ? "Claude" : "Codex") }; },
     router: { advice: (preferred?: ProviderId) => routerAdvice(db, (p) => providerStatus(p), (p) => quotaOf(p), preferred) },
     ai: { catalog: (p: ProviderId, force = false) => catalog.get(p, force), validate: (p: ProviderId, m?: string | null, e?: string | null) => catalog.validate(p, m, e), policy: (m: ExperienceMode, p: ProviderId) => ({ ...policyFor(m), description: describePolicy(m, p) }),

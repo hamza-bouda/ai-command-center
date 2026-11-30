@@ -172,5 +172,17 @@ export const scenarios = {
     const exts = await t.api("ext.list"); const mem = exts.find((e) => e.name === "memory"); check("modes par défaut sans Chat", mem && !String(mem.modes).includes("chat"), String(mem?.modes));
     if (mem) await t.api("ext.remove", mem.id);
   },
+
+  async equipe_suggeree(t, check) {
+    const { tmpdir } = await import("node:os"); const pid = await t.api("projects.create", { name: "ProjetEquipeE2E", path: tmpdir() });
+    await t.go("/"); await t.ev(`localStorage.setItem("acc.code.project", ${JSON.stringify(pid)})`); await t.send("Page.reload"); await t.sleep(2500); await t.waitFor(`!!document.querySelector('textarea[aria-label="Message"]')`, 8000);
+    const type = (v) => t.ev(`(()=>{const ta=document.querySelector('textarea[aria-label="Message"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(ta,${JSON.stringify(v)});ta.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await type("Corrige le bug du bouton"); await t.sleep(900); check("petite demande : pas d'équipe proposée", !(await t.ev(`!!document.querySelector('[data-testid=team-card]')`)));
+    await type("Refactorise l'application de bout en bout : API, base de données, interface et sécurité, avec des tests.");
+    check("grande demande : équipe proposée", await t.waitFor(`!!document.querySelector('[data-testid=team-card]')`, 5000));
+    check("rôles affichés", await t.ev(`document.querySelector('[data-testid=team-card]').innerText.includes('Architecte') && document.querySelector('[data-testid=team-card]').innerText.includes('Reviewer')`));
+    await t.clickText("Rester en conversation simple"); await t.sleep(400); check("proposition écartée", !(await t.ev(`!!document.querySelector('[data-testid=team-card]')`)));
+    await t.api("projects.archive", pid);
+  },
 };
 const realEdgeCount = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);

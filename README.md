@@ -387,3 +387,7 @@ Bouton **Résumé** dans Missions : fait, reste à faire, fichiers touchés, con
 ## Catalogue de connecteurs
 
 MCP et Skills › **Catalogue de connecteurs** : 9 connecteurs prêts à l'emploi (Notion, Linear, GitHub, Sentry, Context7, navigateur Playwright, lecture web, mémoire, dossier partagé), ajout en un clic puis test réel de la connexion. Aucun secret saisi : connexion officielle de l'agent. Spécification : `docs/specs/09-connecteurs.md`. Vérifié : 6 tests (dont l'acceptation de chaque connecteur par le gestionnaire d'extensions) ; **les adresses distantes n'ont pas été jointes en réel** (non vérifiées par appel) et aucun connecteur n'a été testé avec une vraie connexion OAuth.
+
+## Équipe d'agents suggérée
+
+Quand une demande est large (longue, plusieurs points, plusieurs domaines, grande ampleur) et routée vers Code, l'accueil propose de **préparer un plan d'équipe** : l'Orchestrateur existant propose le plan, vous le relisez et l'approuvez avant toute exécution. Décision locale (aucun token). Spécification : `docs/specs/03-equipe-suggeree.md`. Vérifié : 12 tests de la règle, 4 contrôles de bout en bout sur la carte ; **le plan réel proposé par Claude/Codex depuis ce bouton n'a pas été rejoué**.

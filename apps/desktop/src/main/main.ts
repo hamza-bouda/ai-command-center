@@ -11,7 +11,7 @@ const artifacts = new Map<string, string>();
 const ARTIFACT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, sep, resolve } from "node:path";
-import { createCore, routeIntent, BUILTIN_RECIPES, fillRecipe, parseCustomRecipes, RECIPE_MAX_CUSTOM, type Recipe, connectMcp, cancelConnect, claudeStatus, type Core } from "@acc/core";
+import { createCore, routeIntent, availableConnectors, connectorById, toMcpConfig, BUILTIN_RECIPES, fillRecipe, parseCustomRecipes, RECIPE_MAX_CUSTOM, type Recipe, connectMcp, cancelConnect, claudeStatus, type Core } from "@acc/core";
 import { autoUpdater } from "electron-updater"; import { generateFile, kindOf, extOf, unsupportedReason, pdfHtml } from "./filegen";
 
 let core: Core; let win: BrowserWindow | null = null; let pickedRestore: string | null = null;
@@ -61,6 +61,8 @@ function handlers(c: Core): Record<string, (...a: any[]) => unknown> {
     "missions.list": (o?: any) => c.missions.list({ limit: Math.min(Number(o?.limit) || 200, 500), status: ["needs_you", "running", "failed", "done", "idle"].includes(o?.status) ? o.status : undefined }),
     "missions.summary": (kind: unknown, id: unknown) => c.missions.summary(kind === "orchestration" ? "orchestration" : "conversation", String(id)),
     "missions.escalate": (id: unknown) => c.missions.escalate(String(id)),
+    "connectors.list": () => availableConnectors(c.extensions.list().filter((e: any) => e.kind === "mcp").map((e: any) => String(e.name))),
+    "connectors.add": (o: any) => { const k = connectorById(String(o?.id)); if (!k) throw new Error("Connecteur inconnu."); const values: Record<string, string> = {}; for (const i of k.inputs ?? []) values[i.key] = String(o?.values?.[i.key] ?? "").slice(0, 500); return c.extensions.addMcp({ name: k.slug, config: toMcpConfig(k, values), modes: k.modes }); },
     "intent.route": (o: any) => routeIntent({ text: String(o?.text ?? "").slice(0, 4000), hasDocuments: !!o?.hasDocuments, hasImages: !!o?.hasImages, forcedMode: o?.forcedMode === "chat" || o?.forcedMode === "work" || o?.forcedMode === "code" ? o.forcedMode : null, forcedProjectId: o?.forcedProjectId ? String(o.forcedProjectId) : null, lastProjectId: o?.lastProjectId ? String(o.lastProjectId) : null, projects: c.projects.list().map((p: any) => ({ id: p.id, name: p.name, path: p.path })) }), "router.advice": (p?: any) => c.router.advice(p === "codex" ? "codex" : p === "claude" ? "claude" : undefined),
     "sys.backup": async () => { const r = await dialog.showSaveDialog(win!, { defaultPath: `ai-command-center-${new Date().toISOString().slice(0, 10)}.sqlite`, filters: [{ name: "Sauvegarde", extensions: ["sqlite"] }] }); if (r.canceled || !r.filePath) return null; const { size, stripped } = c.system.backup(r.filePath); return { path: r.filePath, size, stripped }; },
     "sys.restore": async () => { const r = await dialog.showOpenDialog(win!, { defaultPath: c.system.backupsDir, properties: ["openFile"], filters: [{ name: "Sauvegarde", extensions: ["sqlite"] }] }); if (r.canceled || !r.filePaths[0]) return null; const info = c.system.inspectBackup(r.filePaths[0]); if (!info.ok) throw new Error(info.error); pickedRestore = r.filePaths[0]; return { path: r.filePaths[0], ...info }; },

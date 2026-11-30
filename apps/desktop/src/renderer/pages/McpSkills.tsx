@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, RefreshCw, Search, Wrench, Plug, Info, Trash2, FlaskConical, FolderInput, AlertTriangle, CheckCircle2, XCircle, Puzzle, Sparkles, FileText, Check, Copy, Loader2, ExternalLink } from "lucide-react";
 import { api } from "../api"; import { useData } from "../hooks"; import { useT } from "../i18n"; import { toast, confirmDialog } from "../overlay";
-import { ConverterSetupModal } from "../components/attachFlow";
+import { ConverterSetupModal } from "../components/attachFlow"; import { ConnectorCatalog } from "../components/ConnectorCatalog";
 import { Page, Card, Badge, EmptyState, ErrorState, LoadingSkeleton, Tabs, Skeleton, Modal, Field, Segmented } from "../ui";
 
 type Mode = "chat" | "work" | "code";
@@ -58,11 +58,11 @@ function DocConverterCard({ onChanged }: { onChanged: () => void }) {
 }
 
 function Mine() {
-  const { data: list, err, loading, reload } = useData<any[]>("ext.list", [], { events: /extension/ }); const [mcp, setMcp] = useState(false); const [skill, setSkill] = useState(false); const [tests, setTests] = useState<Record<string, any>>({});
+  const { data: list, err, loading, reload } = useData<any[]>("ext.list", [], { events: /extension/ }); const [mcp, setMcp] = useState(false); const [catalog, setCatalog] = useState(false); const [skill, setSkill] = useState(false); const [tests, setTests] = useState<Record<string, any>>({});
   const test = async (e: any) => { setTests((t) => ({ ...t, [e.id]: { busy: true } })); try { const r = await api("ext.testSaved", e.id); setTests((t) => ({ ...t, [e.id]: { busy: false, ...r } })); } catch (x: any) { setTests((t) => ({ ...t, [e.id]: { busy: false, ok: false, error: errMsg(x) } })); } };
   return <div>
     <DocConverterCard onChanged={reload} />
-    <div className="flex gap-2 mb-4"><button className="btn btn-primary" onClick={() => setMcp(true)}><Plus size={15} />Ajouter un serveur MCP</button><button className="btn" onClick={() => setSkill(true)}><Plus size={15} />Ajouter une skill</button></div>
+    <div className="flex gap-2 mb-4"><button className="btn btn-primary" onClick={() => setCatalog(true)}><Plug size={15} />Catalogue de connecteurs</button><button className="btn" onClick={() => setMcp(true)}><Plus size={15} />Ajouter un serveur MCP</button><button className="btn" onClick={() => setSkill(true)}><Plus size={15} />Ajouter une skill</button></div>
     {err && !list ? <ErrorState message={err} onRetry={reload} /> : loading && !list ? <LoadingSkeleton rows={3} /> : !list?.length ? <Card><EmptyState icon={Puzzle} title="Aucune extension ajoutée" desc="Ajoutez un serveur MCP (outils externes) ou une skill (instructions réutilisables), puis choisissez où les utiliser : Chat, Work ou Code. Vous pourrez aussi les couper conversation par conversation." action={<div className="flex gap-2"><button className="btn btn-primary" onClick={() => setMcp(true)}>Ajouter un serveur MCP</button><button className="btn" onClick={() => setSkill(true)}>Ajouter une skill</button></div>} /></Card>
       : <div className="grid md:grid-cols-2 gap-3 [&>*]:min-w-0">{list.map((e) => { const t = tests[e.id]; const isMcp = e.kind === "mcp"; return <article key={e.id} className={`card p-4 flex flex-col min-w-0 ${e.enabled ? "" : "opacity-60"}`}>
         <div className="flex items-start gap-3 mb-2"><span className="w-9 h-9 rounded-xl bg-raised border border-line grid place-items-center text-fg2 shrink-0">{isMcp ? <Plug size={16} /> : <Sparkles size={16} />}</span><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h3 className="font-semibold truncate">{e.name}</h3><span className="text-2xs text-muted border border-line rounded px-1.5">{isMcp ? (e.config.transport === "http" ? "MCP distant" : "MCP local") : "Skill"}</span></div>
@@ -73,7 +73,7 @@ function Mine() {
         <div className="mb-3"><span className="text-2xs text-muted block mb-1">Utilisable dans</span><ModeChips value={e.modes} onChange={async (m) => { await api("ext.setModes", e.id, m); reload(); }} />{isMcp && e.modes.includes("chat") && <p className="text-2xs text-warning mt-1">Outils autorisés en Chat.</p>}</div>
         {t && !t.busy && <div className={`text-xs mb-3 ${t.ok ? "text-success" : "text-danger"}`}>{t.ok ? `Connexion réussie (${t.ms} ms)${t.tools?.length ? ` · ${t.tools.map((x: any) => x.name).join(", ")}` : ""}` : t.error}</div>}
         <div className="mt-auto flex gap-2">{isMcp && <button className="btn btn-sm" disabled={t?.busy} onClick={() => test(e)}><FlaskConical size={13} />{t?.busy ? "Test…" : "Tester"}</button>}<button className="btn btn-ghost btn-icon !h-7 !w-7 ml-auto" aria-label={`Supprimer ${e.name}`} onClick={async () => { if (await confirmDialog({ title: `Supprimer « ${e.name} » ?`, body: "L'extension ne sera plus disponible dans aucun mode. Les conversations passées ne sont pas modifiées.", confirmLabel: "Supprimer", danger: true })) { await api("ext.remove", e.id); reload(); } }}><Trash2 size={13} /></button></div></article>; })}</div>}
-    <AddMcp open={mcp} onClose={() => setMcp(false)} onAdded={reload} /><AddSkill open={skill} onClose={() => setSkill(false)} onAdded={reload} /></div>;
+    <ConnectorCatalog open={catalog} onClose={() => setCatalog(false)} onAdded={reload} /><AddMcp open={mcp} onClose={() => setMcp(false)} onAdded={reload} /><AddSkill open={skill} onClose={() => setSkill(false)} onAdded={reload} /></div>;
 }
 
 /**

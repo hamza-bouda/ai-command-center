@@ -383,3 +383,7 @@ Réglage **désactivé par défaut** (Paramètres › Application) : en Chat, si
 ## Résumé de fin de mission
 
 Bouton **Résumé** dans Missions : fait, reste à faire, fichiers touchés, consommation mesurée et actions (reprendre, relancer une étape bloquée, arrêter). Le résumé est calculé localement (aucun token). **Il n'y a pas d'« Annuler tout »** : l'application ne peut pas défaire des fichiers modifiés (utilisez Git) ; « Arrêter » n'annule que ce qui est en cours. Spécification : `docs/specs/10-resume-de-mission.md`. Vérifié : 13 tests ; bout en bout sur l'ouverture du panneau ; les actions Reprendre/Relancer/Arrêter n'ont pas été rejouées avec de vraies orchestrations.
+
+## Catalogue de connecteurs
+
+MCP et Skills › **Catalogue de connecteurs** : 9 connecteurs prêts à l'emploi (Notion, Linear, GitHub, Sentry, Context7, navigateur Playwright, lecture web, mémoire, dossier partagé), ajout en un clic puis test réel de la connexion. Aucun secret saisi : connexion officielle de l'agent. Spécification : `docs/specs/09-connecteurs.md`. Vérifié : 6 tests (dont l'acceptation de chaque connecteur par le gestionnaire d'extensions) ; **les adresses distantes n'ont pas été jointes en réel** (non vérifiées par appel) et aucun connecteur n'a été testé avec une vraie connexion OAuth.

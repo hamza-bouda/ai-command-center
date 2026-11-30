@@ -161,5 +161,16 @@ export const scenarios = {
     check("activation enregistrée", (await t.api("settings.all"))["failover.auto"] === true);
     await t.ev(`document.querySelector('[data-testid=failover-toggle]').click()`); await t.sleep(600); check("désactivation enregistrée", (await t.api("settings.all"))["failover.auto"] === false);
   },
+
+  async connecteurs(t, check) {
+    await t.go("/mcp"); await t.waitFor(`[...document.querySelectorAll('button')].some(b=>b.innerText.includes('Catalogue de connecteurs'))`, 8000);
+    await t.clickText("Catalogue de connecteurs"); check("catalogue ouvert avec les connecteurs", await t.waitFor(`document.body.innerText.includes('Notion') && document.body.innerText.includes('Dossier partagé')`, 6000));
+    const list = await t.api("connectors.list"); check("9 connecteurs, aucun déjà ajouté", list.length === 9 && list.every((c) => !c.added), String(list.length));
+    const r = await t.ev(`window.acc.call("connectors.add",{id:"filesystem",values:{}}).then(()=>"ok").catch(e=>String(e.message))`); check("dossier requis refusé clairement", String(r).includes("Champ requis"), String(r).slice(-60));
+    const r2 = await t.ev(`window.acc.call("connectors.add",{id:"memory"}).then(()=>"ok").catch(e=>String(e.message))`); check("ajout d'un connecteur local", r2 === "ok", String(r2).slice(-60));
+    check("il apparaît comme ajouté", (await t.api("connectors.list")).find((c) => c.id === "memory")?.added === true);
+    const exts = await t.api("ext.list"); const mem = exts.find((e) => e.name === "memory"); check("modes par défaut sans Chat", mem && !String(mem.modes).includes("chat"), String(mem?.modes));
+    if (mem) await t.api("ext.remove", mem.id);
+  },
 };
 const realEdgeCount = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);

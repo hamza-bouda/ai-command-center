@@ -95,5 +95,17 @@ export const scenarios = {
     await t.ev(`[...document.querySelectorAll('aside button')].find(b=>(b.getAttribute('aria-label')||'').includes('Bug Fix'))?.click()`); await t.sleep(1000);
     const m = await t.ev(`document.querySelectorAll('${STEP}').length`); check("une seconde insertion ajoute un groupe sans collision de clés", m > n, String(m));
   },
+
+  async entree_auto(t, check) {
+    await t.go("/"); await t.waitFor(`!!document.querySelector('textarea[aria-label="Message"]')`, 8000);
+    const type = (v) => t.ev(`(()=>{const ta=document.querySelector('textarea[aria-label="Message"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(ta,${JSON.stringify(v)});ta.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    const chip = `[...document.querySelectorAll('button.chip')].map(b=>b.innerText).join('|')`;
+    await type("Explique-moi la photosynthese"); check("question simple : Auto vers Chat", await t.waitFor(`(${chip}).includes('Auto → Chat')`, 4000));
+    await type("Corrige le bug dans src/app/page.tsx"); check("fichier de code : Auto vers Code", await t.waitFor(`(${chip}).includes('Auto → Code')`, 4000));
+    await type("Prepare un livrable pour le client"); check("livrable : Auto vers Work", await t.waitFor(`(${chip}).includes('Auto → Work')`, 4000));
+    await t.ev(`[...document.querySelectorAll('button.chip')].find(b=>b.innerText.includes('Auto'))?.click()`); await t.sleep(300);
+    await t.ev(`[...document.querySelectorAll('[role=group] button')].find(b=>b.innerText.trim()==='Chat')?.click()`); await t.sleep(600);
+    check("mode forcé respecté", await t.waitFor(`(${chip}).includes('Chat') && !(${chip}).includes('Auto →')`, 4000));
+  },
 };
 const realEdgeCount = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);

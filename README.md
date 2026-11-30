@@ -355,3 +355,7 @@ Les JSON invalides sont affichés tels quels avec un message, sans faire échoue
 | **Introduction** | Première ouverture (installation vierge), rouvrable dans Paramètres | Présente les modes, l'état des abonnements, des préférences. Ne lance aucune connexion et ne demande jamais d'identifiants. |
 
 Quand le Chat bloque un outil non autorisé, le message de réponse nomme l'outil et explique comment faire (activer la recherche web, ou utiliser Code).
+
+## Entrée unique « Auto » (accueil)
+
+Un seul champ : l'application choisit **Chat, Work ou Code** par des règles locales (aucun appel IA, aucun token) — projet cité, chemin de fichier ou erreur de code → Code ; document joint ou « livrable » → Work ; sinon Chat. La pastille « Auto → … » montre la décision et permet de forcer le mode (et le projet). Si le fournisseur par défaut est limité, celui que recommande le routeur est utilisé. Spécification : `docs/specs/01-entree-auto.md`. Vérifié : 24 tests de routage, 4 contrôles de bout en bout sur la pastille ; **l'envoi réel vers Claude/Codex depuis ce champ n'a pas encore été rejoué**.

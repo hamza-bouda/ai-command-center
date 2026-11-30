@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Sparkles, ChevronDown, MessageSquare, Briefcase, Code2 } from "lucide-react";
-import { api } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay";
+import { Sparkles, ChevronDown, MessageSquare, Briefcase, Code2, BookmarkPlus } from "lucide-react";
+import { Modal } from "../ui"; import type { RecipePick } from "./RecipeGallery"; import { api } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay";
 import { useDefaultConfig, PROVIDER_LABEL, type AIConfig, type Mode } from "./AIModelConfiguration"; import { Composer, type Attach } from "./Composer"; import { useAttachFlow } from "./attachFlow"; import { useImageInput } from "./imageInput";
 
 const errMsg = (e: any) => String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
@@ -10,7 +10,7 @@ const MODE_LABEL: Record<Mode, string> = { chat: "Chat", work: "Work", code: "Co
 interface Decision { mode: Mode; projectId?: string; forced: boolean; needsProject?: "choose" | "add"; reason: string }
 
 /** Entrée unique de l'accueil : l'application déduit le mode (règles locales, aucun token) ; l'utilisateur peut forcer Chat, Work ou Code. */
-export function AutoEntry() {
+export function AutoEntry({ preset }: { preset?: (RecipePick & { nonce: number }) | null }) {
   const nav = useNavigate(); const [text, setText] = useState(""); const [attach, setAttach] = useState<Attach[]>([]); const af = useAttachFlow(setAttach); const [imgs, setImgs] = useState<{ name: string; mime: string; data: string }[]>([]); const im = useImageInput(setImgs);
   const [cfg, setCfg, ready] = useDefaultConfig("chat"); const [touched, setTouched] = useState(false); const [busy, setBusy] = useState(false);
   const [forcedMode, setForcedMode] = useState<Mode | null>(null); const [forcedProject, setForcedProject] = useState<string | null>(null); const [menu, setMenu] = useState(false);
@@ -18,6 +18,10 @@ export function AutoEntry() {
   const [dec, setDec] = useState<Decision>({ mode: "chat", forced: false, reason: "" }); const seq = useRef(0);
   useEffect(() => { const n = ++seq.current; const t = setTimeout(() => { api("intent.route", { text, hasDocuments: attach.length > 0, hasImages: imgs.length > 0, forcedMode, forcedProjectId: forcedProject, lastProjectId: lsGet() }).then((d: Decision) => { if (n === seq.current) setDec(d); }).catch(() => {}); }, 150); return () => clearTimeout(t); }, [text, attach.length, imgs.length, forcedMode, forcedProject, projects]);
 
+  const [hint, setHint] = useState(""); const [saving, setSaving] = useState(false); const [recipeTitle, setRecipeTitle] = useState("");
+  useEffect(() => { if (!preset) return; setText(preset.text); setForcedMode(preset.mode === "chat" ? null : preset.mode); setForcedProject(null); setHint(preset.needs === "document" ? "Joignez votre document (trombone ou glisser-déposer), puis envoyez." : preset.needs === "project" ? "Cette recette travaille sur un projet : vérifiez le projet dans la pastille." : ""); }, [preset?.nonce]);
+  useEffect(() => { if (attach.length) setHint((h) => (h.startsWith("Joignez") ? "" : h)); }, [attach.length]);
+  const saveRecipe = async () => { try { await api("recipes.saveCustom", { title: recipeTitle, prompt: text, mode: dec.mode }); toast("Recette enregistrée dans « Mes recettes ».", "success"); window.dispatchEvent(new Event("acc-recipes")); setSaving(false); setRecipeTitle(""); } catch (e: any) { toast(errMsg(e), "error"); } };
   const go = async () => {
     const msg = text.trim(); if (!msg || busy || !ready) return;
     if (dec.mode === "code" && dec.needsProject === "add") { toast("Le mode Code a besoin d'un projet (un dossier local). Ajoutez-en un, puis revenez.", "info"); nav("/projects?new=1"); return; }
@@ -49,7 +53,10 @@ export function AutoEntry() {
       onRemoveAttach={(i) => setAttach(attach.filter((_, j) => j !== i))} onRemoveImage={(i) => setImgs(imgs.filter((_, j) => j !== i))} />
     <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px]">
       <button type="button" className="chip" aria-expanded={menu} aria-label={`Destination : ${label}. Cliquer pour changer.`} onClick={() => setMenu(!menu)}><Sparkles size={13} className="text-accent" aria-hidden /><I size={13} aria-hidden /><span>{label}{dec.mode === "code" && proj ? ` · ${proj.name}` : ""}</span><ChevronDown size={12} className="text-muted" aria-hidden /></button>
-      <span className="text-muted" role="status">{text.trim() || attach.length || imgs.length ? dec.reason : "Le mode est choisi pour vous selon votre message."}</span></div>
+      {text.trim().length >= 10 && <button type="button" className="chip" onClick={() => { setRecipeTitle(text.trim().split(/\s+/).slice(0, 6).join(" ")); setSaving(true); }}><BookmarkPlus size={13} aria-hidden />Enregistrer comme recette</button>}
+      <span className="text-muted" role="status">{hint || (text.trim() || attach.length || imgs.length ? dec.reason : "Le mode est choisi pour vous selon votre message.")}</span></div>
+    <Modal open={saving} onClose={() => setSaving(false)} title="Enregistrer comme recette" footer={<><button className="btn" onClick={() => setSaving(false)}>Annuler</button><button className="btn btn-primary" disabled={!recipeTitle.trim()} onClick={() => void saveRecipe()}>Enregistrer</button></>}>
+      <form onSubmit={(e) => { e.preventDefault(); if (recipeTitle.trim()) void saveRecipe(); }}><label className="label" htmlFor="recipe-title">Nom de la recette</label><input id="recipe-title" className="input" autoFocus value={recipeTitle} onChange={(e) => setRecipeTitle(e.target.value)} maxLength={80} /><p className="text-xs text-muted mt-2">Le message actuel et son mode ({MODE_LABEL[dec.mode]}) seront réutilisables en un clic depuis l'accueil.</p></form></Modal>
     {menu && <div className="mt-2 card p-3 flex flex-wrap items-center gap-2 anim-fade" role="group" aria-label="Choisir la destination">
       <button type="button" className={`btn btn-sm ${!forcedMode ? "btn-primary" : ""}`} onClick={() => { setForcedMode(null); setForcedProject(null); }}><Sparkles size={13} />Auto</button>
       {(["chat", "work", "code"] as Mode[]).map((m) => { const M = MODE_ICON[m]; return <button key={m} type="button" className={`btn btn-sm ${forcedMode === m ? "btn-primary" : ""}`} onClick={() => setForcedMode(m)}><M size={13} />{MODE_LABEL[m]}</button>; })}

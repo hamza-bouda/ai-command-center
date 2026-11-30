@@ -359,3 +359,7 @@ Quand le Chat bloque un outil non autorisé, le message de réponse nomme l'outi
 ## Entrée unique « Auto » (accueil)
 
 Un seul champ : l'application choisit **Chat, Work ou Code** par des règles locales (aucun appel IA, aucun token) — projet cité, chemin de fichier ou erreur de code → Code ; document joint ou « livrable » → Work ; sinon Chat. La pastille « Auto → … » montre la décision et permet de forcer le mode (et le projet). Si le fournisseur par défaut est limité, celui que recommande le routeur est utilisé. Spécification : `docs/specs/01-entree-auto.md`. Vérifié : 24 tests de routage, 4 contrôles de bout en bout sur la pastille ; **l'envoi réel vers Claude/Codex depuis ce champ n'a pas encore été rejoué**.
+
+## Galerie de recettes (accueil)
+
+12 recettes livrées (résumer un document, rapport, présentation, e-mail, QCM, corriger un bug, revue de sécurité…) + vos propres recettes (« Enregistrer comme recette », 30 max, stockées localement). Un clic prépare le message et le mode dans l'entrée Auto ; **rien n'est envoyé sans votre validation**. Spécification : `docs/specs/04-recettes.md`. Vérifié : 8 tests (intégrité, remplissage, routage cohérent, lecture robuste) et 7 contrôles de bout en bout (dont enregistrement et suppression d'une recette) ; aucun envoi réel à Claude/Codex.

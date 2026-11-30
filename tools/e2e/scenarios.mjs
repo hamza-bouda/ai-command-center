@@ -78,7 +78,7 @@ export const scenarios = {
     const bad = [];
     for (const theme of ["dark", "light"]) for (const r of ["/", "/chat?new=1", "/settings", "/knowledge", "/mcp", "/workflows", "/orchestrator", "/library", "/studio?new=1", "/analytics"]) {
       await t.go(r); await t.ev(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await t.sleep(400); if (!(await t.ev("!!window.axe"))) await t.ev(src);
-      const res = JSON.parse(await t.ev(`axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa']}}).then(r=>JSON.stringify(r.violations.filter(v=>v.impact==='serious'||v.impact==='critical').map(v=>v.id+' ('+v.nodes.length+')')))`));
+      const res = JSON.parse(await t.ev(`axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa']}}).then(r=>JSON.stringify(r.violations.filter(v=>v.impact==='serious'||v.impact==='critical').map(v=>v.id+' ('+v.nodes.length+') '+(v.nodes[0]?.target||[]).join(' ')+' '+((v.nodes[0]?.any||[])[0]?.message||'').slice(0,110))))`));
       if (res.length) bad.push(`${theme}${r}: ${res.join(", ")}`);
     }
     await t.ev("document.documentElement.dataset.theme='dark'");
@@ -106,6 +106,25 @@ export const scenarios = {
     await t.ev(`[...document.querySelectorAll('button.chip')].find(b=>b.innerText.includes('Auto'))?.click()`); await t.sleep(300);
     await t.ev(`[...document.querySelectorAll('[role=group] button')].find(b=>b.innerText.trim()==='Chat')?.click()`); await t.sleep(600);
     check("mode forcé respecté", await t.waitFor(`(${chip}).includes('Chat') && !(${chip}).includes('Auto →')`, 4000));
+  },
+
+  async recettes(t, check) {
+    await t.go("/"); await t.waitFor(`!!document.querySelector('section[aria-label="Recettes"]')`, 8000);
+    const n = await t.ev(`document.querySelectorAll('section[aria-label="Recettes"] .card').length`); check("recettes livrées affichées", n >= 12, String(n));
+    await t.ev(`[...document.querySelectorAll('section[aria-label="Recettes"] .card')].find(b=>b.innerText.includes('Résumer un document')).click()`); await t.sleep(700);
+    const v = await t.ev(`document.querySelector('textarea[aria-label="Message"]').value`); check("recette sans champ : message préparé", v.includes("Résume le document joint"));
+    check("recette document : mode Work et aide à joindre", await t.waitFor(`document.body.innerText.includes('Joignez votre document') && [...document.querySelectorAll('button.chip')].some(b=>b.innerText.includes('Work'))`, 4000));
+    await t.ev(`[...document.querySelectorAll('section[aria-label="Recettes"] .card')].find(b=>b.innerText.includes('Rédiger un e-mail')).click()`);
+    check("recette à champs : fenêtre de saisie", await t.waitFor(`!!document.querySelector('#rf-objet')`, 4000));
+    await t.ev(`(()=>{const ta=document.querySelector('#rf-objet');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(ta,'relancer une facture');ta.dispatchEvent(new Event('input',{bubbles:true}));})()`); await t.sleep(200);
+    await t.clickText("Préparer le message"); await t.sleep(700);
+    const w = await t.ev(`document.querySelector('textarea[aria-label="Message"]').value`); check("champs injectés dans le message", w.includes("relancer une facture") && w.includes("[ton]"), w.slice(0, 80));
+    await t.ev(`[...document.querySelectorAll('button.chip')].find(b=>b.innerText.includes('Enregistrer comme recette')).click()`); await t.sleep(400);
+    await t.ev(`(()=>{const i=document.querySelector('#recipe-title');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,'Ma relance');i.dispatchEvent(new Event('input',{bubbles:true}));})()`); await t.sleep(200);
+    await t.clickText("Enregistrer"); await t.sleep(800);
+    check("recette personnelle enregistrée", await t.waitFor(`[...document.querySelectorAll('section[aria-label="Recettes"] .card')].some(b=>b.innerText.includes('Ma relance'))`, 5000));
+    await t.ev(`document.querySelector('[aria-label="Supprimer la recette Ma relance"]')?.click()`); await t.sleep(400); await t.clickText("Supprimer"); await t.sleep(800);
+    check("recette personnelle supprimée", !(await t.ev(`[...document.querySelectorAll('section[aria-label="Recettes"] .card')].some(b=>b.innerText.includes('Ma relance'))`)));
   },
 };
 const realEdgeCount = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);

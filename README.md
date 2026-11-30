@@ -375,3 +375,7 @@ Une page unique (avec compteur dans la barre latérale et bandeau sur l'accueil)
 ## Missions (vue unifiée)
 
 Page **Missions** : conversations Chat/Work/Code et orchestrations multi-agents dans une seule liste, avec un état commun (*Il faut vous*, *En cours*, *Échec*, *Terminé*). Aucune table n'a été fusionnée : c'est une vue. Une conversation Code peut passer en **plan multi-agents** (l'orchestrateur propose un plan à partir d'un résumé de la conversation ; vous l'approuvez avant toute exécution). L'enregistrement en routine existe déjà dans l'orchestrateur. Les anciennes pages restent là, non regroupées sous « Avancé ». Spécification : `docs/specs/02-missions.md`. Vérifié : 10 tests ; bout en bout sur la liste, le filtre et le refus d'escalade ; **l'escalade réelle (planificateur Claude/Codex) n'a pas été rejouée**.
+
+## Bascule automatique à la limite (Chat)
+
+Réglage **désactivé par défaut** (Paramètres › Application) : en Chat, si un fournisseur atteint sa limite d'abonnement, le dernier message est renvoyé une fois à l'autre (contexte transmis), avec notification et trace. Pas en Work/Code, pas avec pièce jointe, pas de boucle. Spécification : `docs/specs/05-bascule-auto.md`. Vérifié : 13 tests de décision + 5 tests d'intégration avec faux fournisseurs ; **jamais déclenché par une vraie limite d'abonnement**.

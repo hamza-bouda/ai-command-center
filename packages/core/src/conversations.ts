@@ -7,7 +7,7 @@ import type { ExecutionManager } from "./execution.js";
 import type { AICatalog } from "./catalog.js";
 import type { ProviderId } from "./types.js";
 import { ExperienceMode, CodeSubmode, EXPERIENCE_MODES } from "./policies.js";
-import type { Extensions } from "./extensions.js";
+import type { Extensions } from "./extensions.js"; import { decideFailover } from "./failover.js";
 
 export interface ConversationConfig { provider: ProviderId; model?: string | null; effort?: string | null }
 const SYS: Record<ExperienceMode, string> = {
@@ -181,6 +181,27 @@ ${f}`; }).join(""); const ctxParts: string[] = [];
     let tool = ""; try { tool = String(JSON.parse(v.payload).tool ?? ""); } catch { /* payload illisible */ }
     return tool ? `Réponse interrompue : le modèle a voulu utiliser l'outil « ${tool} », que le Chat n'autorise pas. Si c'est une recherche sur Internet, activez « Recherche web » dans la fenêtre du modèle ; pour lire des fichiers ou lancer des commandes, utilisez le mode Code.` : "Réponse interrompue : une action non autorisée en Chat a été détectée.";
   }
+  /** Bascule automatique (voir failover.ts) : fournie par le service, absente dans les tests unitaires. */
+  private failover?: { enabled: () => boolean; other: (from: ProviderId) => Promise<{ available: boolean; limited: boolean; provider: ProviderId } | null> };
+  private failingOver = new Map<string, string>(); // conversation → exécution de reprise ("pending" entre la décision et la mise en file)
+  setFailover(h: NonNullable<Conversations["failover"]>) { this.failover = h; }
+  private async maybeFailover(convId: string, ex: any, status: string, content: string) {
+    const cur = this.failingOver.get(convId); const was = cur === ex.id || cur === "pending"; if (cur === ex.id) this.failingOver.delete(convId);
+    if (!this.failover || status !== "failed") return;
+    try {
+      const conv = this.get(convId); if (!conv) return; const last = [...this.messages(convId)].reverse().find((m: any) => m.role === "user");
+      const o = await this.failover.other(ex.provider as ProviderId);
+      const dec = decideFailover({ enabled: this.failover.enabled(), mode: conv.mode, status, errorText: content, lastUserText: last?.content ?? "", alreadyFailingOver: was, other: o });
+      if (!dec.go || !o || !last || this.activeExecution(convId)) return;
+      this.failingOver.set(convId, "pending"); const name = (p: string) => (p === "claude" ? "Claude Code" : "Codex");
+      const r = await this.send(convId, `(Reprise automatique : ${name(ex.provider)} a atteint sa limite d'abonnement.)
+
+${last.content}`, { provider: o.provider, model: null, effort: null });
+      this.failingOver.set(convId, r.executionId);
+      this.hist(convId, "auto_failover", `${ex.provider} → ${o.provider} : limite atteinte, dernier message renvoyé automatiquement (réglage « Basculer automatiquement »)`);
+      this.exec.notify("info", "Bascule automatique", `${name(ex.provider)} a atteint sa limite : la conversation continue avec ${name(o.provider)}.`, "conversation");
+    } catch { this.failingOver.delete(convId); }
+  }
   private onExecutionEnd(execId: string, status: string) {
     const ex = one<any>(this.db, "SELECT * FROM agent_executions WHERE id=?", execId); if (!ex?.conversation_id) return;
     const conv = this.get(ex.conversation_id); if (!conv || one(this.db, "SELECT 1 x FROM conversation_messages WHERE execution_id=? AND role='assistant'", execId)) return;
@@ -193,6 +214,7 @@ Limite d'abonnement atteinte pour ${ex.provider === "claude" ? "Claude Code" : "
     run(this.db, "INSERT INTO conversation_messages (id,conversation_id,role,content,provider,model,effort_applied,execution_id,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)", uid(), conv.id, "assistant", content, ex.provider, ex.model, ex.effort_applied, execId, status, now());
     if (ex.provider_session_id && status !== "failed") run(this.db, "UPDATE conversations SET provider_session_id=?, session_provider=? WHERE id=?", ex.provider_session_id, ex.provider, conv.id);
     run(this.db, "UPDATE conversations SET updated_at=? WHERE id=?", now(), conv.id); this.bus.emit("conversation.message", { id: conv.id, status }, { executionId: execId });
+    void this.maybeFailover(conv.id, ex, status, content);
   }
 
   /** « Continuer dans Code » : crée une conversation Code (direct) dans un projet avec un contexte explicite sélectionné. */

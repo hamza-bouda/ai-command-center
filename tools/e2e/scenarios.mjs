@@ -149,5 +149,13 @@ export const scenarios = {
     const list = await t.api("missions.list", {}); check("missions.list répond", Array.isArray(list) && list.some((m) => m.id === id));
     const r = await t.ev(`window.acc.call("missions.escalate", ${JSON.stringify(id)}).then(()=>"ok").catch(e=>String(e.message))`); check("escalade d'une conversation Chat refusée clairement", String(r).includes("Code"), String(r).slice(0, 80));
   },
+
+  async bascule_auto(t, check) {
+    await t.api("settings.set", "failover.auto", false); await t.go("/settings"); await t.sleep(600); await t.clickText("Application", "button"); await t.sleep(600);
+    check("réglage présent et désactivé par défaut", await t.waitFor(`document.querySelector('[data-testid=failover-toggle]')?.checked === false`, 6000));
+    await t.ev(`document.querySelector('[data-testid=failover-toggle]').click()`); await t.sleep(800);
+    check("activation enregistrée", (await t.api("settings.all"))["failover.auto"] === true);
+    await t.ev(`document.querySelector('[data-testid=failover-toggle]').click()`); await t.sleep(600); check("désactivation enregistrée", (await t.api("settings.all"))["failover.auto"] === false);
+  },
 };
 const realEdgeCount = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);

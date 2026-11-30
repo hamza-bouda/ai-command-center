@@ -20,7 +20,7 @@ import { Extensions } from "./extensions.js"; import { Profile } from "./profile
 import { Workflows } from "./workflows.js";
 import { Comparisons } from "./comparison.js";
 import { ProjectMemory, listMcpCached, listSkills, backupTo, autoBackup, inspectBackup as inspectBackupRaw, stageRestore, applyPendingRestore } from "./system.js";
-import { routerAdvice } from "./router.js"; import { estimateRun, adviseEstimate } from "./estimate.js"; import { inboxItems } from "./inbox.js"; import { listMissions, escalationGoal } from "./missions.js";
+import { routerAdvice } from "./router.js"; import { estimateRun, adviseEstimate } from "./estimate.js"; import { inboxItems } from "./inbox.js"; import { listMissions, escalationGoal } from "./missions.js"; import { FAILOVER_SETTING } from "./failover.js";
 import { Orchestrator } from "./orchestrator.js";
 import { TerminalManager } from "./terminal.js";
 import { git, isGitRepo, currentBranch, createWorktree, worktreeChanges, worktreeDiff, mergeWorktree, listWorktrees } from "./git.js";
@@ -89,6 +89,7 @@ export function createCore(opts: { dataDir: string; dbFile?: string; adapters?: 
     })();
     quotaCache.set(p, { at: Date.now(), q }); return q;
   };
+  conversations.setFailover({ enabled: () => getSetting<boolean>(db, FAILOVER_SETTING, false) === true, other: async (from) => { const o: ProviderId = from === "claude" ? "codex" : "claude"; const pa = (await routerAdvice(db, (p) => providerStatus(p), (p) => quotaOf(p), o)).providers[o]; return { provider: o, available: pa.available, limited: pa.limited }; } });
   return {
     db, bus, exec, recovered, terminals, orchestrator, conversations, works, workflows, comparisons, memory, restored, quality, automations, extensions, converter, profile, userMemory, knowledge, library,
     system: { mcp: (force?: boolean) => listMcpCached(!!force), skills: () => listSkills(), backup: (file: string) => backupTo(db, file), autoBackup: () => dbFile === ":memory:" ? null : autoBackup(db, opts.dataDir), backupsDir: join(opts.dataDir, "backups"), inspectBackup: (file: string) => inspectBackupRaw(file, MIGRATION_COUNT()), stageRestore: (file: string) => stageRestore(opts.dataDir, file) },

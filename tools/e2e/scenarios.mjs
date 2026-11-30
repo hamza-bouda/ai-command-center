@@ -126,5 +126,12 @@ export const scenarios = {
     await t.ev(`document.querySelector('[aria-label="Supprimer la recette Ma relance"]')?.click()`); await t.sleep(400); await t.clickText("Supprimer"); await t.sleep(800);
     check("recette personnelle supprimée", !(await t.ev(`[...document.querySelectorAll('section[aria-label="Recettes"] .card')].some(b=>b.innerText.includes('Ma relance'))`)));
   },
+
+  async estimation(t, check) {
+    await t.go("/"); await t.send("Page.reload"); await t.sleep(2500); await t.waitFor(`!!document.querySelector('textarea[aria-label="Message"]')`, 8000);
+    check("aucune estimation sans message", !(await t.ev(`!!document.querySelector('[data-testid=estimate]')`)));
+    await t.ev(`(()=>{const ta=document.querySelector('textarea[aria-label="Message"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(ta,'Explique-moi la photosynthese');ta.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    check("installation vierge : pas de chiffre inventé", await t.waitFor(`(document.querySelector('[data-testid=estimate]')?.innerText||'').includes("Pas encore d'historique")`, 6000));
+  },
 };
 const realEdgeCount = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);

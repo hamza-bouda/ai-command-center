@@ -363,3 +363,7 @@ Un seul champ : l'application choisit **Chat, Work ou Code** par des règles loc
 ## Galerie de recettes (accueil)
 
 12 recettes livrées (résumer un document, rapport, présentation, e-mail, QCM, corriger un bug, revue de sécurité…) + vos propres recettes (« Enregistrer comme recette », 30 max, stockées localement). Un clic prépare le message et le mode dans l'entrée Auto ; **rien n'est envoyé sans votre validation**. Spécification : `docs/specs/04-recettes.md`. Vérifié : 8 tests (intégrité, remplissage, routage cohérent, lecture robuste) et 7 contrôles de bout en bout (dont enregistrement et suppression d'une recette) ; aucun envoi réel à Claude/Codex.
+
+## Estimation avant lancement
+
+Sous l'entrée Auto, une ligne annonce la consommation **typique** d'après vos propres exécutions mesurées (même mode et fournisseur, 30 dernières, quartiles) et prévient quand la fenêtre d'abonnement est presque pleine. Sans historique : aucun chiffre inventé. Pas de conversion en pourcentage de quota (non exposée par les fournisseurs). Spécification : `docs/specs/07-estimation.md`. Vérifié : 12 tests et 2 contrôles de bout en bout (installation vierge) ; non comparé à une consommation réelle après coup.

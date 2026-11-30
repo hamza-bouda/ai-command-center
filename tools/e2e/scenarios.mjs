@@ -184,5 +184,17 @@ export const scenarios = {
     await t.clickText("Rester en conversation simple"); await t.sleep(400); check("proposition écartée", !(await t.ev(`!!document.querySelector('[data-testid=team-card]')`)));
     await t.api("projects.archive", pid);
   },
+
+  async lanceur_rapide(t, check) {
+    const cb = await t.api("quick.clipboard"); check("presse-papiers : mesure disponible sans exposer le texte entier", typeof cb.chars === "number" && cb.preview.length <= 60);
+    check("texte du presse-papiers plafonné", (await t.api("quick.clipboardText")).length <= 8000);
+    await t.go("/quick"); await t.send("Page.reload"); await t.sleep(2500); await t.waitFor(`!!document.querySelector('textarea[aria-label="Votre demande"]')`, 8000);
+    const type = (v) => t.ev(`(()=>{const ta=document.querySelector('textarea[aria-label="Votre demande"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(ta,${JSON.stringify(v)});ta.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    const mode = `(document.querySelector('[data-testid=quick-mode]')?.innerText||'')`;
+    check("lanceur : mode Chat par défaut", await t.waitFor(`${mode}.includes('Auto → Chat')`, 4000));
+    await type("Prepare un livrable pour le client"); check("lanceur : Work détecté", await t.waitFor(`${mode}.includes('Auto → Work')`, 4000));
+    await type("Corrige le bug dans src/app.ts"); check("lanceur : Code détecté", await t.waitFor(`${mode}.includes('Auto → Code')`, 4000));
+    await t.go("/"); await t.send("Page.reload"); await t.sleep(2500);
+  },
 };
 const realEdgeCount = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);

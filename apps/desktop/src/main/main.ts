@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, Notification, shell, screen, protocol, Tray, Menu, nativeImage, globalShortcut, desktopCapturer, nativeTheme } from "electron";
+import { app, BrowserWindow, ipcMain, dialog, Notification, shell, screen, protocol, Tray, Menu, nativeImage, globalShortcut, desktopCapturer, clipboard, nativeTheme } from "electron";
 import { randomUUID } from "node:crypto";
 // Aperçus HTML/SVG générés par le modèle : servis par un schéma dédié, avec une politique de sécurité qui autorise les scripts de la page mais aucun accès réseau ; affichés dans un iframe sandbox (origine opaque).
 protocol.registerSchemesAsPrivileged([{ scheme: "acc-artifact", privileges: { standard: true, secure: true } }, { scheme: "acc-image", privileges: { standard: true, secure: true } }]);
@@ -110,7 +110,10 @@ function handlers(c: Core): Record<string, (...a: any[]) => unknown> {
     "app.setShortcut": (accel: unknown) => { const a = String(accel ?? "").trim(); const r = registerShortcut(a); if (r.ok) c.settings.set("app.shortcut", a); return { ...r, shortcut: currentShortcut }; },
     "app.setKeepRunning": (v: unknown) => { c.settings.set("app.keepRunning", !!v); return true; },
     "app.setAutostart": (v: unknown) => { if (!app.isPackaged) throw new Error("Disponible dans l'application installée uniquement."); c.settings.set("app.autostart", !!v); app.setLoginItemSettings({ openAtLogin: !!v, args: ["--hidden"] }); return true; },
-    "app.openConversation": (mode: unknown, id: unknown) => { hideQuick(); const m = mode === "code" ? "code" : "chat"; navigateMain(`/${m}?open=${encodeURIComponent(String(id))}`); return true; },
+    "quick.clipboard": () => { const t = clipboard.readText() ?? ""; return { chars: t.length, preview: t.replace(/\s+/g, " ").trim().slice(0, 60) }; },
+    "quick.clipboardText": () => (clipboard.readText() ?? "").slice(0, 8000),
+    "app.openHome": (text: unknown) => { hideQuick(); navigateMain(`/?q=${encodeURIComponent(String(text ?? "").slice(0, 2000))}`); return true; },
+    "app.openConversation": (mode: unknown, id: unknown) => { hideQuick(); const m = mode === "code" ? "code" : mode === "work" ? "work" : "chat"; navigateMain(`/${m}?open=${encodeURIComponent(String(id))}`); return true; },
     "app.hideQuick": () => { hideQuick(); return true; },
     "app.quit": () => { quitApp(); return true; },
     "conv.branch": (id: string, msgId: string, text: string, cfg: any) => c.conversations.branchFrom(String(id), String(msgId), String(text ?? ""), cfg ?? undefined),

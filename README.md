@@ -391,3 +391,7 @@ MCP et Skills › **Catalogue de connecteurs** : 9 connecteurs prêts à l'emplo
 ## Équipe d'agents suggérée
 
 Quand une demande est large (longue, plusieurs points, plusieurs domaines, grande ampleur) et routée vers Code, l'accueil propose de **préparer un plan d'équipe** : l'Orchestrateur existant propose le plan, vous le relisez et l'approuvez avant toute exécution. Décision locale (aucun token). Spécification : `docs/specs/03-equipe-suggeree.md`. Vérifié : 12 tests de la règle, 4 contrôles de bout en bout sur la carte ; **le plan réel proposé par Claude/Codex depuis ce bouton n'a pas été rejoué**.
+
+## Lanceur rapide : routage et presse-papiers
+
+Le lanceur global choisit désormais Chat, Work ou Code comme l'accueil, et peut **joindre le presse-papiers sur clic** (aperçu de 60 caractères avant, 8 000 caractères au plus ensuite). Code sans projet évident ouvre la fenêtre principale avec la demande préremplie. Pas de capture du texte sélectionné (voir la spécification). Spécification : `docs/specs/08-lanceur-rapide.md`. Vérifié : bout en bout sur la détection de mode et les mesures du presse-papiers ; **l'envoi réel depuis le lanceur (Work/Code) et la pastille presse-papiers avec un vrai contenu n'ont pas été rejoués**.

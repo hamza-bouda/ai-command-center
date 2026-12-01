@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { GraduationCap, FileText, Mail, Plus, ExternalLink, Star, Check, X, RotateCcw, AlertTriangle, Hand, RefreshCw } from "lucide-react";
-import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui";
+import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui"; import { SpontaneousApply } from "../components/SpontaneousApply";
 
-interface Profile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null }
+interface Profile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null; fromEmail: string }
 interface Offer { id: string; title: string; company: string; location: string; url: string; source: string; text: string; status: "new" | "kept" | "applied" | "dismissed"; manualOnly: boolean; appliedAt: string | null; createdAt: string; score: number | null; excluded: boolean; reasons: string[] }
 const errMsg = (e: any) => String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 const join = (l: string[]) => l.join(", "); const split = (s: string) => s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
@@ -38,7 +38,7 @@ export default function JobsPage() {
   const field = (k: keyof typeof form, label: string, placeholder: string) => <label className="block"><span className="label">{label}</span><input className="input" value={form[k]} placeholder={placeholder} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>;
   const cvName = saved?.cvName;
   return <div className="h-full overflow-auto"><div className="max-w-[920px] mx-auto px-8 py-8">
-    <PageHeader title="Stages" sub="Les stages des entreprises suivies arrivent chaque jour ; vous pouvez aussi importer vos alertes ou coller une offre. Tri sur votre ordinateur, d'après votre profil. Aucune candidature n'est envoyée."
+    <PageHeader title="Stages" sub="Les stages des entreprises suivies arrivent chaque jour ; vous pouvez aussi importer vos alertes ou coller une offre. Tri sur votre ordinateur, d'après votre profil. L'application n'envoie rien à votre place sans votre clic."
       actions={<><button className="btn" disabled={busy} onClick={() => void importEml()}><Mail size={14} />Importer des e-mails (.eml)</button><button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={14} />Ajouter une offre</button></>} />
     <form className="card p-4" onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="Profil de candidature">
       <div className="flex items-center gap-3 flex-wrap mb-3"><h2 className="text-[15px] font-semibold">Mon profil</h2><span className="text-xs text-muted">{cvName ? `CV : ${cvName}` : "Aucun CV ajouté"}</span>
@@ -47,6 +47,7 @@ export default function JobsPage() {
       <div className="grid gap-3 sm:grid-cols-2">{field("keywords", "Mots-clés (séparés par des virgules)", "data engineer, python, ETL")}{field("locations", "Villes ou régions préférées", "Lille, Paris, télétravail")}{field("excludes", "Mots à exclure", "commercial, 2 mois")}
         <div className="grid grid-cols-2 gap-3">{field("startDate", "Début", "mars 2027")}{field("duration", "Durée (mois)", "6")}</div></div>
       <div className="flex justify-end mt-3"><button className="btn btn-sm btn-primary" disabled={busy}>Enregistrer le profil</button></div></form>
+    <SpontaneousApply fromEmail={saved?.fromEmail ?? ""} onFromEmail={async (v) => { await api("jobs.saveProfile", { fromEmail: v }); reloadProfile(); }} />
     <section className="card p-4 mt-4" aria-label="Entreprises suivies">
       <div className="flex items-center gap-3 flex-wrap"><h2 className="text-[15px] font-semibold">Entreprises suivies</h2><span className="text-xs text-muted">Stages en France, vérifiés une fois par jour tant que l'application est ouverte.</span>
         <button type="button" className="btn btn-sm ml-auto" disabled={collecting || !companies?.length} onClick={() => void collect()}><RefreshCw size={14} className={collecting ? "animate-spin" : ""} />{collecting ? "Recherche…" : "Actualiser les offres"}</button></div>

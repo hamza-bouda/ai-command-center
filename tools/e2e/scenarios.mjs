@@ -204,6 +204,9 @@ export const scenarios = {
     const b = await t.api("jobs.add", { title: "Stage Data Python", company: "Acme", location: "Lille", url: "https://fr.indeed.com/viewjob?jk=e2e1&from=x" });
     await t.api("jobs.add", { title: "Stage commercial" });
     check("doublon refusé", a.added === true && b.added === false);
+    const refused = (o) => t.api("outreach.openDraft", o).then(() => "", (e) => String(e.message));
+    check("candidature spontanée : plusieurs adresses refusées", /seule adresse/.test(await refused({ email: "a@b.fr, c@d.fr", subject: "s", body: "b" })));
+    check("candidature spontanée : refusée sans CV", /CV/.test(await refused({ email: "a@acme.fr", subject: "s", body: "b" })));
     check("adresse de page carrières non reconnue refusée", await t.api("jobs.addCompany", "https://www.linkedin.com/company/x").then(() => false, () => true));
     await t.go("/"); await t.go("/jobs");
     check("offre triée, candidature manuelle signalée", await t.waitFor(`document.body.innerText.includes('Stage Data Python') && document.body.innerText.includes('à envoyer vous-même')`, 8000));

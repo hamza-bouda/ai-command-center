@@ -11,13 +11,23 @@ const artifacts = new Map<string, string>();
 const ARTIFACT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, sep, resolve } from "node:path";
-import { createCore, routeIntent, suggestTeam, teamHint, availableConnectors, connectorById, toMcpConfig, BUILTIN_RECIPES, fillRecipe, parseCustomRecipes, RECIPE_MAX_CUSTOM, type Recipe, connectMcp, cancelConnect, claudeStatus, type Core } from "@acc/core";
+import { createCore, routeIntent, suggestTeam, teamHint, availableConnectors, connectorById, toMcpConfig, BUILTIN_RECIPES, fillRecipe, parseCustomRecipes, RECIPE_MAX_CUSTOM, type Recipe, connectMcp, cancelConnect, claudeStatus, type Core, OUTLOOK_DRAFT_SCRIPT } from "@acc/core";
 import { autoUpdater } from "electron-updater"; import { generateFile, kindOf, extOf, unsupportedReason, pdfHtml } from "./filegen";
 
 let core: Core; let win: BrowserWindow | null = null; let pickedRestore: string | null = null;
 const isDev = !!process.env.ACC_DEV;
 
 /** Liste blanche des méthodes IPC : le renderer ne peut appeler que ces entrées. */
+/** Ouvre un brouillon dans Outlook classique (script fixe, données dans un fichier temporaire). N'envoie rien. */
+async function openOutlookDraft(data: { to: string; subject: string; body: string; attachment: string; from: string }): Promise<string> {
+  const fs = await import("node:fs"); const os = await import("node:os"); const path = await import("node:path"); const { execFile } = await import("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acc-draft-")); const json = path.join(dir, "draft.json"); fs.writeFileSync(json, JSON.stringify(data), "utf8");
+  try {
+    return await new Promise<string>((res, rej) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(OUTLOOK_DRAFT_SCRIPT, "utf16le").toString("base64")], { env: { ...process.env, ACC_DRAFT_JSON: json }, timeout: 60_000, windowsHide: true },
+      (err, stdout) => err ? rej(new Error("Outlook n'a pas pu ouvrir le brouillon. Ouvrez Outlook classique, vérifiez que votre compte y est ajouté, puis réessayez.")) : res(stdout.trim().split(String.fromCharCode(10)).pop()?.trim() || "default")));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
 function handlers(c: Core): Record<string, (...a: any[]) => unknown> {
   return {
     "app.info": () => ({ version: app.getVersion(), dataDir: app.getPath("userData"), platform: process.platform, disclaimer: c.disclaimer, recovered: c.recovered }),
@@ -58,6 +68,15 @@ function handlers(c: Core): Record<string, (...a: any[]) => unknown> {
     "recipes.removeCustom": (id: string) => { const cur = parseCustomRecipes(c.settings.get("recipes.custom", [])); c.settings.set("recipes.custom", cur.filter((r) => r.id !== String(id)).map(({ id, title, description, mode, prompt }: Recipe) => ({ id, title, description, mode, prompt }))); return true; },
     "estimate.run": (mode: unknown, provider: unknown) => c.estimate(mode === "work" || mode === "code" ? mode : "chat", provider === "codex" ? "codex" : "claude"),
     "inbox.list": () => c.inbox(),
+    "outreach.list": () => c.outreach.list(), "outreach.markSent": (id: unknown) => c.outreach.markSent(String(id)),
+    "outreach.prompt": (o: any) => c.letter.prompt({ company: String(o?.company ?? ""), contact: String(o?.contact ?? ""), notes: String(o?.notes ?? "") }), "outreach.parse": (t: unknown) => c.letter.parse(String(t ?? "").slice(0, 20000)),
+    "outreach.openDraft": async (o: any) => {
+      const d = c.outreach.prepare({ email: o?.email, company: o?.company, contact: o?.contact, subject: o?.subject, body: o?.body });
+      const fs = await import("node:fs"); const attachment = c.jobs.cvFile(); if (!attachment || !fs.existsSync(attachment)) throw new Error("Ajoutez de nouveau votre CV (page Stages) : il sera joint au message.");
+      let account = "e2e";
+      if (!process.env.ACC_E2E) account = await openOutlookDraft({ to: d.email, subject: d.subject, body: d.body, attachment, from: c.jobs.profile().fromEmail });
+      c.outreach.opened(d); return { account, attachment: c.jobs.profile().cvName };
+    },
     "jobs.profile": () => c.jobs.profile(), "jobs.saveProfile": (p: any) => c.jobs.saveProfile(p && typeof p === "object" ? p : {}),
     "jobs.list": () => c.jobs.list(), "jobs.companies": () => c.jobs.companies(), "jobs.addCompany": (url: unknown, name: unknown) => c.jobs.addCompany(String(url ?? "").slice(0, 500), String(name ?? "")), "jobs.removeCompany": (id: unknown) => c.jobs.removeCompany(String(id)), "jobs.collect": () => c.jobs.collect(), "jobs.add": (o: any) => c.jobs.add({ title: String(o?.title ?? ""), company: String(o?.company ?? ""), location: String(o?.location ?? ""), url: String(o?.url ?? ""), text: String(o?.text ?? "") }),
     "jobs.setStatus": (id: unknown, status: any) => c.jobs.setStatus(String(id), status),

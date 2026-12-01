@@ -71,3 +71,12 @@ CV ; domaine, villes, date de début, durée ; liste d'entreprises visées ; mes
 - https://www.data.gouv.fr/dataservices/api-offres-demploi
 - https://www.data.gouv.fr/dataservices/api-la-bonne-alternance
 - https://www.welcometothejungle.com/fr/pages/acceptable-use-policy
+
+## Candidature spontanée (2026-12-01)
+- Une adresse fournie par l'utilisateur ; jamais devinée ni collectée. Lettre rédigée par un modèle (conversation Chat) à partir du texte du CV et des notes, relue et modifiable.
+- « Ouvrir dans Outlook » crée un brouillon dans Outlook classique avec le CV joint. **Le code n'envoie jamais** : l'envoi est le clic de l'utilisateur.
+- Un destinataire à la fois, 10 nouveaux par jour au plus, pas de renvoi à une adresse marquée envoyée.
+- Non essayé en réel : l'ouverture du brouillon dans Outlook et la rédaction par le modèle.
+
+## Postulation par formulaire
+Aucune API de candidature n'est ouverte aux candidats (Greenhouse et Lever exigent la clé de l'employeur). Seule voie : remplissage dans un navigateur, avec validation avant envoi (choix de l'utilisateur).

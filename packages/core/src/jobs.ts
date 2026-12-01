@@ -10,8 +10,8 @@ import { unescapeHtml } from "./jobtext.js";
 
 export const JOB_STATUSES = ["new", "kept", "applied", "dismissed"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
-export interface JobProfile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null }
-export const EMPTY_PROFILE: JobProfile = { keywords: [], locations: [], excludes: [], startDate: "", durationMonths: null, cvName: null, cvReadable: null };
+export interface JobProfile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null; fromEmail: string }
+export const EMPTY_PROFILE: JobProfile = { keywords: [], locations: [], excludes: [], startDate: "", durationMonths: null, cvName: null, cvReadable: null, fromEmail: "" };
 export interface OfferInput { title: string; company?: string; location?: string; url?: string; text?: string; source?: string; applyUrl?: string }
 export interface FollowedCompany { id: string; name: string; platform: Platform; token: string; lastCheckedAt: string | null; lastError: string | null; lastFound: number | null }
 export interface CollectResult { added: number; errors: number; companies: number }
@@ -131,6 +131,9 @@ export class Jobs {
   private collecting?: Promise<CollectResult>;
   constructor(private db: DB, private dir: string, private convert: (file: string) => Promise<string>, private get: FetchJson = fetchJson) {}
 
+  cvFile(): string | null { return getSetting<string | null>(this.db, "jobs.cvFile", null); }
+  cvText(): string { return getSetting<string>(this.db, "jobs.cvText", ""); }
+
   // ---- entreprises suivies ----
   companies(): FollowedCompany[] { return all<any>(this.db, "SELECT * FROM job_companies ORDER BY name COLLATE NOCASE").map((r) => ({ id: r.id, name: r.name, platform: r.platform, token: r.token, lastCheckedAt: r.last_checked_at, lastError: r.last_error, lastFound: r.last_found })); }
   addCompany(url: string, name?: string): string {
@@ -163,6 +166,7 @@ export class Jobs {
     const cur = this.profile(); const months = Number(p.durationMonths);
     const next: JobProfile = { ...cur,
       keywords: p.keywords ? cleanList(p.keywords) : cur.keywords, locations: p.locations ? cleanList(p.locations) : cur.locations, excludes: p.excludes ? cleanList(p.excludes) : cur.excludes,
+      fromEmail: p.fromEmail !== undefined ? clip(p.fromEmail, 254) : cur.fromEmail,
       startDate: p.startDate !== undefined ? clip(p.startDate, 60) : cur.startDate, durationMonths: p.durationMonths === undefined ? cur.durationMonths : months >= 1 && months <= 24 ? Math.round(months) : null };
     setSetting(this.db, SETTING, next); return next;
   }
@@ -170,11 +174,12 @@ export class Jobs {
   async setCv(path: string): Promise<{ profile: JobProfile; warning?: string; suggestions?: ReturnType<typeof suggestFromCv> }> {
     const ext = extname(path).toLowerCase(); if (![".pdf", ".docx"].includes(ext)) throw new Error("Le CV doit être un fichier PDF ou Word (.docx).");
     const st = statSync(path); if (!st.isFile() || st.size > 15 * 1024 * 1024) throw new Error("CV introuvable ou trop volumineux (15 Mo maximum).");
-    mkdirSync(this.dir, { recursive: true }); copyFileSync(path, join(this.dir, "cv" + ext));
+    // Le nom d'origine est conservé : c'est celui de la pièce jointe que verra le destinataire.
+    mkdirSync(this.dir, { recursive: true }); const kept = join(this.dir, basename(path)); copyFileSync(path, kept); setSetting(this.db, "jobs.cvFile", kept);
     let text = ""; let warning: string | undefined; let readable: boolean | null = null;
     try { text = await this.convert(path); readable = true; }
     catch (e: any) { const m = String(e.message); readable = /Aucun texte extrait/.test(m) ? false : null; warning = readable === false ? "Ce CV ne contient aucun texte lisible (image ou texte vectorisé) : les logiciels de tri des recruteurs risquent de le lire vide. Utilisez une version exportée avec du texte sélectionnable." : `CV enregistré, mais son contenu n'a pas pu être vérifié : ${m}`; }
-    const next = { ...this.profile(), cvName: basename(path), cvReadable: readable }; setSetting(this.db, SETTING, next);
+    const next = { ...this.profile(), cvName: basename(path), cvReadable: readable }; setSetting(this.db, SETTING, next); setSetting(this.db, "jobs.cvText", text);
     return { profile: next, warning, suggestions: text ? suggestFromCv(text) : undefined };
   }
 

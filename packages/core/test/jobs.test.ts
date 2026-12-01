@@ -47,6 +47,12 @@ describe("tri local", () => {
     expect(scoreOffer(profile, { title: "Alternance Data Engineer" }).excluded).toBe(true);
     expect(scoreOffer(EMPTY_PROFILE, { title: "Stage" }).score).toBeNull();
   });
+  it("fait descendre une offre qui commence avant la date recherchée", () => {
+    const p = { ...profile, startDate: "mars 2027" };
+    const old = scoreOffer(p, { title: "Stage Data Engineer Mars 2026" }); const ok = scoreOffer(p, { title: "Data Engineer Internship March 2027" });
+    expect(old.score!).toBeLessThan(ok.score!); expect(old.reasons).toContain("Début annoncé avant la date recherchée");
+    expect(scoreOffer(profile, { title: "Stage python janvier 2026" }, new Date(2026, 11, 1)).reasons.join()).toMatch(/avant la date/);
+  });
   it("un mot-clé ne compte que comme mot entier", () => {
     expect(scoreOffer({ ...EMPTY_PROFILE, keywords: ["IA"] }, { title: "Stage social media" }).score).toBe(10);
   });

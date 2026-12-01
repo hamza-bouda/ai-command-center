@@ -665,6 +665,7 @@ export const EN_MAP: Record<string, string> = {
  "Durée moy.": "Avg. duration",
  "Débogueur": "Debugger",
  "Début": "Start",
+ "Début annoncé avant la date recherchée": "Announced start is before the date you want",
  "Décisions": "Decisions",
  "Décisions techniques": "Technical decisions",
  "Déclencheur": "Trigger",

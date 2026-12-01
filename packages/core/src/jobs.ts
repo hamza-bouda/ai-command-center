@@ -55,7 +55,13 @@ export function canonicalUrl(url: string): string {
 export function offerSignature(o: OfferInput): string { return o.company?.trim() ? [o.title, o.company, o.location ?? ""].map((x) => norm(x).replace(/\b[hf]\s*\/\s*[hf]\b/g, "").replace(/[^a-z0-9]+/g, " ").trim()).join("|") : ""; }
 
 // ---- tri local ----
-export function scoreOffer(p: JobProfile, o: { title: string; text?: string; location?: string }): Score {
+const MONTH_NAMES = [["janvier", "january"], ["fevrier", "february"], ["mars", "march"], ["avril", "april"], ["mai", "may"], ["juin", "june"], ["juillet", "july"], ["aout", "august"], ["septembre", "september"], ["octobre", "october"], ["novembre", "november"], ["decembre", "december"]];
+/** « mars 2027 » ou « March 2027 » → numéro de mois absolu ; null si aucune date. */
+function monthOf(text: string): number | null {
+  const m = new RegExp(`(^|[^a-z])(${MONTH_NAMES.flat().join("|")}) (20\d{2})`).exec(norm(text)); if (!m) return null;
+  return Number(m[3]) * 12 + MONTH_NAMES.findIndex((n) => n.includes(m[2]!));
+}
+export function scoreOffer(p: JobProfile, o: { title: string; text?: string; location?: string }, today = new Date()): Score {
   const title = norm(o.title); const body = norm(`${o.title} ${o.text ?? ""} ${o.location ?? ""}`); const isStage = /(^|[^a-z])(stage|stagiaire|intern|internship|pfe)($|[^a-z])/.test(body);
   const banned = p.excludes.filter((w) => hasWord(body, w));
   if (banned.length) return { score: 0, excluded: true, reasons: [`Contient un mot exclu : ${banned.join(", ")}`] };
@@ -64,7 +70,10 @@ export function scoreOffer(p: JobProfile, o: { title: string; text?: string; loc
   const inTitle = p.keywords.filter((w) => hasWord(title, w)); const inText = p.keywords.filter((w) => !inTitle.includes(w) && hasWord(body, w));
   const place = p.locations.filter((w) => hasWord(norm(o.location || o.text), w));
   const reasons: string[] = []; if (inTitle.length) reasons.push(`Dans le titre : ${inTitle.join(", ")}`); if (inText.length) reasons.push(`Dans l'offre : ${inText.join(", ")}`); if (isStage) reasons.push("Stage mentionné"); if (place.length) reasons.push(`Lieu : ${place.join(", ")}`);
-  const score = Math.min(100, Math.min(60, inTitle.length * 30) + Math.min(20, inText.length * 5) + (isStage ? 10 : 0) + (place.length ? 10 : 0));
+  let score = Math.min(100, Math.min(60, inTitle.length * 30) + Math.min(20, inText.length * 5) + (isStage ? 10 : 0) + (place.length ? 10 : 0));
+  // Date de début annoncée dans le titre, antérieure à celle recherchée (ou déjà passée) : l'offre descend.
+  const start = monthOf(o.title); const wanted = monthOf(p.startDate) ?? today.getFullYear() * 12 + today.getMonth();
+  if (start !== null && start < wanted) { score = Math.max(0, score - 40); reasons.push("Début annoncé avant la date recherchée"); }
   return { score, excluded: false, reasons: reasons.length ? reasons : ["Aucun mot-clé du profil trouvé"] };
 }
 

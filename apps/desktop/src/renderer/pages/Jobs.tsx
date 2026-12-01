@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { GraduationCap, FileText, Mail, Plus, ExternalLink, Star, Check, X, RotateCcw, AlertTriangle, Hand, RefreshCw } from "lucide-react";
-import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui"; import { SpontaneousApply } from "../components/SpontaneousApply";
+import { GraduationCap, FileText, Mail, Plus, ExternalLink, Star, Check, X, RotateCcw, AlertTriangle, Hand, RefreshCw, Send } from "lucide-react";
+import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui"; import { SpontaneousApply } from "../components/SpontaneousApply"; import { ApplyPanel } from "../components/ApplyPanel";
 
 interface Profile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null; fromEmail: string }
 interface Offer { id: string; title: string; company: string; location: string; url: string; source: string; text: string; status: "new" | "kept" | "applied" | "dismissed"; manualOnly: boolean; appliedAt: string | null; createdAt: string; score: number | null; excluded: boolean; reasons: string[] }
@@ -35,6 +35,8 @@ export default function JobsPage() {
   const collect = async () => { setCollecting(true); try { const r = await api("jobs.collect"); toast(`${r.added} nouvelle(s) offre(s).${r.errors ? ` ${r.errors} entreprise(s) en erreur.` : ""}`, r.errors ? "error" : r.added ? "success" : "info"); } catch (e: any) { toast(errMsg(e), "error"); } finally { setCollecting(false); reload(); reloadCompanies(); } };
   const follow = (url: string, name = "") => act(async () => { await api("jobs.addCompany", url, name); setCareers(""); reloadCompanies(); void collect(); });
   const unfollow = (id: string) => act(async () => { await api("jobs.removeCompany", id); reloadCompanies(); });
+  const [applying, setApplying] = useState<Offer | null>(null);
+  const apply = (o: Offer) => act(async () => { await api("apply.open", o.id); setApplying(o); });
   const field = (k: keyof typeof form, label: string, placeholder: string) => <label className="block"><span className="label">{label}</span><input className="input" value={form[k]} placeholder={placeholder} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>;
   const cvName = saved?.cvName;
   return <div className="h-full overflow-auto"><div className="max-w-[920px] mx-auto px-8 py-8">
@@ -65,12 +67,14 @@ export default function JobsPage() {
             {o.manualOnly && <p className="text-2xs text-muted mt-1 flex gap-1.5 items-center"><Hand size={12} aria-hidden />{o.source} : candidature à envoyer vous-même sur le site.</p>}
             {o.text && <details className="mt-1.5"><summary className="text-xs text-fg2 cursor-pointer">Voir le détail</summary><p className="text-xs text-muted whitespace-pre-wrap break-words mt-1 max-h-64 overflow-auto">{o.text}</p></details>}
             <div className="flex items-center gap-2 mt-3 flex-wrap">
+              {o.url && !o.manualOnly && o.status !== "applied" && <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void apply(o)}><Send size={14} />Postuler</button>}
               {o.url && <button className="btn btn-sm" onClick={() => void act(() => api("jobs.open", o.id))}><ExternalLink size={14} />Ouvrir dans mon navigateur</button>}
               {o.status !== "kept" && o.status !== "applied" && <button className="btn btn-sm" disabled={busy} onClick={() => void status(o.id, "kept")}><Star size={14} />Retenir</button>}
               {o.status !== "applied" && <button className="btn btn-sm" disabled={busy} onClick={() => void status(o.id, "applied")}><Check size={14} />J'ai postulé</button>}
               {o.status !== "dismissed" && o.status !== "applied" && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void status(o.id, "dismissed")}><X size={14} />Écarter</button>}
               {o.status !== "new" && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void status(o.id, "new")}><RotateCcw size={14} />Remettre « À voir »</button>}
               {o.appliedAt && <span className="text-2xs text-muted">Candidature notée le {new Date(o.appliedAt).toLocaleDateString("fr-FR")}</span>}</div></div></div></li>)}</ul>}
+    <ApplyPanel offer={applying} onClose={() => setApplying(null)} onApplied={(id) => void status(id, "applied")} />
     <Modal open={adding} onClose={() => setAdding(false)} title="Ajouter une offre" footer={<><button className="btn" onClick={() => setAdding(false)}>Annuler</button><button className="btn btn-primary" disabled={busy || !draft.title.trim()} onClick={() => void add()}>Ajouter</button></>}>
       <div className="space-y-3">{([["title", "Intitulé"], ["company", "Entreprise"], ["location", "Lieu"], ["url", "Lien (facultatif, jamais lu par l'application)"]] as const).map(([k, label]) => <label key={k} className="block"><span className="label">{label}</span><input className="input" value={draft[k]} autoFocus={k === "title"} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} /></label>)}
         <label className="block"><span className="label">Texte de l'offre</span><textarea className="input" rows={6} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} /></label></div></Modal>

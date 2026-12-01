@@ -80,3 +80,17 @@ CV ; domaine, villes, date de début, durée ; liste d'entreprises visées ; mes
 
 ## Postulation par formulaire
 Aucune API de candidature n'est ouverte aux candidats (Greenhouse et Lever exigent la clé de l'employeur). Seule voie : remplissage dans un navigateur, avec validation avant envoi (choix de l'utilisateur).
+
+### Postulation assistée (codée, 2026-12-01)
+- « Postuler » (offres hors sites bloqués) ouvre le site dans une fenêtre isolée : sans preload, bac à sable, permissions, fenêtres surgissantes et téléchargements refusés.
+- « Remplir cette page » : identité, liens et réponses retenues ; CV joint. **Aucun clic, aucun envoi** par le code. Aucun modèle, aucun abonnement.
+- Toujours laissés à l'utilisateur : cases à cocher, boutons radio, listes personnalisées. Questions sensibles (salaire, visa, diversité, consentement) : jamais remplies d'office ni mémorisées.
+
+Essai en lecture seule sur de vrais formulaires (champs reconnus, rien rempli ni envoyé) :
+| Plateforme | Reconnus | CV | Restent |
+|---|---|---|---|
+| Greenhouse (Dataiku) | prénom, nom, e-mail, téléphone, LinkedIn, GitHub | reconnu | pays, ville (listes), visa, genre, questions de l'entreprise |
+| Ashby (Alan) | nom, e-mail, lieu, téléphone, LinkedIn, GitHub | reconnu | 4 questions libres |
+| SmartRecruiters (Ubisoft) | prénom, nom, e-mail (x2), téléphone, LinkedIn | **non reconnu** | ville (liste), 1 question |
+
+Non essayé : le remplissage et la pièce jointe sur un vrai site (vérifiés sur un faux formulaire local seulement).

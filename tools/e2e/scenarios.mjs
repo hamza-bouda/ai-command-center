@@ -215,6 +215,31 @@ export const scenarios = {
     check("candidature notée et comptée dans « Envoyées »", await t.waitFor(`[...document.querySelectorAll('[role=tab]')].some(b=>b.textContent.replace(/[^0-9A-Za-zÀ-ÿ]/g,'')==='Envoyées1')`, 8000));
   },
 
+  async postuler(t, check) {
+    const { createServer } = await import("node:http"); const { writeFileSync, mkdtempSync } = await import("node:fs"); const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+    let posts = 0;
+    const page = `<!doctype html><meta charset="utf-8"><form method="post" action="/envoyer" enctype="multipart/form-data">
+      <label>First name<input name="first" required></label><label>Last name<input name="last" required></label><label>Email<input type="email" name="email" required></label>
+      <label>Resume/CV<input type="file" name="cv" required></label><label>Comment avez-vous connu ce poste ?<input name="source" required></label>
+      <label><input type="checkbox" name="consent" required> J'accepte la politique de confidentialité</label><button>Envoyer</button></form>`;
+    const srv = createServer((req, res) => { if (req.method !== "GET") posts++; res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(page); });
+    await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+    try {
+      const cv = join(mkdtempSync(join(tmpdir(), "acc-cv-")), "cv-essai.docx"); writeFileSync(cv, "essai");
+      await t.api("apply.testCv", cv); await t.api("apply.saveInfo", { firstName: "Ana", lastName: "Martin", email: "ana@exemple.fr" });
+      const o = await t.api("jobs.add", { title: "Stage essai postulation", company: "Fictive", url: `http://127.0.0.1:${srv.address().port}/offre` });
+      await t.api("apply.open", o.id); const r = await t.api("apply.fill"); const p = await t.api("apply.probe");
+      check("fenêtre de candidature sans accès à l'application", p.app === "undefined", p.app);
+      check("champs remplis et CV joint", p.values.first === "Ana" && p.values.last === "Martin" && p.values.email === "ana@exemple.fr" && p.values.cv === "cv-essai.docx" && r.cv === "attached", JSON.stringify({ v: p.values, cv: r.cv }));
+      check("consentement non coché, question inconnue demandée", p.values.consent === false && r.ask.some((q) => q.manual) && r.ask.some((q) => /connu/.test(q.label)));
+      const q = r.ask.find((x) => /connu/.test(x.label)); await t.api("apply.answer", q.id, "Site de l'entreprise", true);
+      check("réponse de l'utilisateur inscrite dans le formulaire", (await t.api("apply.probe")).values.source === "Site de l'entreprise");
+      check("rien n'a été envoyé au site", posts === 0, String(posts));
+      check("LinkedIn refusé dans la fenêtre de candidature", await t.api("apply.open", (await t.api("jobs.add", { title: "Stage LI", url: "https://www.linkedin.com/jobs/view/4999999999" })).id).then(() => false, () => true));
+      await t.api("apply.close");
+    } finally { srv.close(); }
+  },
+
   async dictee(t, check) {
     await t.go("/"); await t.send("Page.reload"); await t.sleep(2500); await t.waitFor(`!!document.querySelector('textarea[aria-label="Message"]')`, 8000);
     check("bouton Dicter présent", await t.ev(`!!document.querySelector('[data-testid=dictate][aria-label="Dicter"]')`));

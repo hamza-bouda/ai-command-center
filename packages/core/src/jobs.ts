@@ -58,7 +58,7 @@ export function offerSignature(o: OfferInput): string { return o.company?.trim()
 const MONTH_NAMES = [["janvier", "january"], ["fevrier", "february"], ["mars", "march"], ["avril", "april"], ["mai", "may"], ["juin", "june"], ["juillet", "july"], ["aout", "august"], ["septembre", "september"], ["octobre", "october"], ["novembre", "november"], ["decembre", "december"]];
 /** « mars 2027 » ou « March 2027 » → numéro de mois absolu ; null si aucune date. */
 function monthOf(text: string): number | null {
-  const m = new RegExp(`(^|[^a-z])(${MONTH_NAMES.flat().join("|")}) (20\d{2})`).exec(norm(text)); if (!m) return null;
+  const m = new RegExp(`(^|[^a-z])(${MONTH_NAMES.flat().join("|")}) (20\\d{2})`).exec(norm(text)); if (!m) return null;
   return Number(m[3]) * 12 + MONTH_NAMES.findIndex((n) => n.includes(m[2]!));
 }
 export function scoreOffer(p: JobProfile, o: { title: string; text?: string; location?: string }, today = new Date()): Score {

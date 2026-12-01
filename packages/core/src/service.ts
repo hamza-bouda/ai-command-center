@@ -67,7 +67,7 @@ export function createCore(opts: { dataDir: string; dbFile?: string; adapters?: 
   if (opts.scheduler ?? dbFile !== ":memory:") automations.start();
   // Collecte des offres de stage : au démarrage puis chaque heure, si la dernière vérification date d'environ un jour. Tourne tant que l'application est ouverte.
   const collectJobs = () => { if (!jobs.collectDue()) return; void jobs.collect().then((r) => { if (r.added) exec.notify("info", "Nouvelles offres de stage", `${r.added} nouvelle(s) offre(s) à voir dans la page Stages.`, "automation"); }).catch(() => {}); };
-  const jobsTimer = (opts.scheduler ?? dbFile !== ":memory:") ? setInterval(collectJobs, 3600_000) : undefined; jobsTimer?.unref?.(); if (jobsTimer) setTimeout(collectJobs, 15_000).unref?.();
+  const jobsTimer = (opts.scheduler ?? dbFile !== ":memory:") ? setInterval(collectJobs, 3600_000) : undefined; jobsTimer?.unref?.(); const jobsFirst = jobsTimer ? setTimeout(collectJobs, 15_000) : undefined; jobsFirst?.unref?.();
   const terminals = new TerminalManager(db, (p) => providerStatus(p), (e) => opts.onTerminalEvent?.(e));
 
   const insertProject = (p: { name: string; path: string; description?: string; defaultProvider?: string; defaultModel?: string; instructions?: string; permission?: string; maxConcurrency?: number }) => {
@@ -153,7 +153,7 @@ export function createCore(opts: { dataDir: string; dbFile?: string; adapters?: 
     audit: (limit = 100) => all(db, "SELECT * FROM audit_events ORDER BY at DESC LIMIT ?", limit),
     git: { isRepo: isGitRepo, worktrees: (pid?: string) => listWorktrees(db, pid), changes: worktreeChanges, diff: worktreeDiff,
       merge: (wtId: string, confirmed: boolean) => { const w = one<any>(db, "SELECT * FROM git_worktrees WHERE id=?", wtId); const p = one<any>(db, "SELECT * FROM projects WHERE id=?", w?.project_id); if (!w || !p) return { ok: false, reason: "introuvable" }; const r = mergeWorktree(p.path, w.branch, { confirmed }); if (r.ok) run(db, "UPDATE git_worktrees SET status='merged' WHERE id=?", wtId); else if ((r as any).conflict) bus.emit("git.conflict", { branch: w.branch }, { projectId: p.id }); return r; } },
-    async close() { clearInterval(jobsTimer); automations.stop(); terminals.shutdown(); await exec.shutdown(); db.close(); },
+    async close() { clearInterval(jobsTimer); clearTimeout(jobsFirst); automations.stop(); terminals.shutdown(); await exec.shutdown(); db.close(); },
   };
 }
 export type Core = ReturnType<typeof createCore>;

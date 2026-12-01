@@ -2,6 +2,8 @@ import { copyFileSync, mkdirSync, statSync, readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { DB, all, one, run, uid, now } from "./db.js";
 import { getSetting, setSetting } from "./settings.js";
+import { detectCompany, fetchInternships, fetchJson, FetchJson, PLATFORM_LABEL, Platform } from "./jobsources.js";
+import { unescapeHtml } from "./jobtext.js";
 
 /** Candidatures de stage, étape 1 : profil, import d'offres (alertes .eml ou texte collé), dédoublonnage, tri local (aucun token), suivi.
  *  Aucune page de recrutement n'est lue ni pilotée ici : tout vient de ce que l'utilisateur dépose. */
@@ -10,7 +12,10 @@ export const JOB_STATUSES = ["new", "kept", "applied", "dismissed"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 export interface JobProfile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null }
 export const EMPTY_PROFILE: JobProfile = { keywords: [], locations: [], excludes: [], startDate: "", durationMonths: null, cvName: null, cvReadable: null };
-export interface OfferInput { title: string; company?: string; location?: string; url?: string; text?: string; source?: string }
+export interface OfferInput { title: string; company?: string; location?: string; url?: string; text?: string; source?: string; applyUrl?: string }
+export interface FollowedCompany { id: string; name: string; platform: Platform; token: string; lastCheckedAt: string | null; lastError: string | null; lastFound: number | null }
+export interface CollectResult { added: number; errors: number; companies: number }
+export const MAX_COMPANIES = 100; export const COLLECT_EVERY_MS = 20 * 3600_000;
 export interface Score { score: number | null; excluded: boolean; reasons: string[] }
 export interface Offer extends Score { id: string; title: string; company: string; location: string; url: string; source: string; text: string; status: JobStatus; manualOnly: boolean; appliedAt: string | null; createdAt: string }
 
@@ -23,7 +28,7 @@ const hasWord = (haystack: string, needle: string) => { const n = norm(needle); 
 
 // ---- sites ----
 /** Sites où l'application ne doit jamais lire ni remplir quoi que ce soit (voir docs/specs/12-candidatures.md). */
-export const BLOCKED_SITES = ["linkedin", "indeed", "glassdoor"] as const;
+export const BLOCKED_SITES = ["linkedin", "indeed", "glassdoor", "welcometothejungle", "hellowork"] as const;
 const hostOf = (url: string) => { try { const u = new URL(url); return u.protocol === "https:" || u.protocol === "http:" ? u.hostname.toLowerCase().replace(/\.$/, "") : ""; } catch { return ""; } };
 /** Nom de marque suivi de son extension : indeed.com, fr.indeed.com, glassdoor.co.uk, mais pas indeed.exemple.fr. */
 const brandOf = (host: string, brand: string) => new RegExp(`(^|\\.)${brand}\\.(com|fr|co\\.[a-z]{2}|com\\.[a-z]{2}|[a-z]{2})$`).test(host);
@@ -82,8 +87,6 @@ export function parseEml(raw: string, depth = 0): { subject: string; html: strin
   if (/^text\/html/i.test(type)) out.html = content; else if (/^text\/plain/i.test(type)) out.text = content;
   return out;
 }
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", eacute: "é", egrave: "è", ecirc: "ê", agrave: "à", ccedil: "ç", ocirc: "ô", icirc: "î", ugrave: "ù", rsquo: "’", ndash: "–", mdash: "—", middot: "·" };
-const unescapeHtml = (s: string) => s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) => { if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? m; const n = e[1]?.toLowerCase() === "x" ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m; });
 /** Un lien d'offre reconnu, par site. Les autres liens (désabonnement, profil, publicités) sont ignorés. */
 const OFFER_LINK: [string, RegExp][] = [["linkedin", /\/jobs\/view\//], ["indeed", /\/(viewjob|rc\/clk|pagead\/clk)/], ["glassdoor", /\/(job-listing|partner\/jobListing)/i], ["welcometothejungle", /\/jobs\/[^/?]+/], ["hellowork", /\/emplois?\/\d+/]];
 export const isOfferLink = (url: string) => { const h = hostOf(url); return !!h && OFFER_LINK.some(([brand, path]) => brandOf(h, brand) && path.test(new URL(url).pathname)); };
@@ -116,7 +119,35 @@ export function suggestFromCv(text: string): { keywords: string[]; startDate: st
 const cleanList = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map((x) => clip(x, 60)).filter(Boolean))].slice(0, 40);
 
 export class Jobs {
-  constructor(private db: DB, private dir: string, private convert: (file: string) => Promise<string>) {}
+  private collecting?: Promise<CollectResult>;
+  constructor(private db: DB, private dir: string, private convert: (file: string) => Promise<string>, private get: FetchJson = fetchJson) {}
+
+  // ---- entreprises suivies ----
+  companies(): FollowedCompany[] { return all<any>(this.db, "SELECT * FROM job_companies ORDER BY name COLLATE NOCASE").map((r) => ({ id: r.id, name: r.name, platform: r.platform, token: r.token, lastCheckedAt: r.last_checked_at, lastError: r.last_error, lastFound: r.last_found })); }
+  addCompany(url: string, name?: string): string {
+    const c = detectCompany(url); if (!c) throw new Error("Adresse non reconnue. Collez la page carrières Greenhouse, Lever, Ashby ou SmartRecruiters de l'entreprise (https://…).");
+    if (one(this.db, "SELECT 1 x FROM job_companies WHERE platform=? AND token=?", c.platform, c.token)) throw new Error("Cette entreprise est déjà suivie.");
+    if (this.companies().length >= MAX_COMPANIES) throw new Error(`${MAX_COMPANIES} entreprises maximum.`);
+    const id = uid(); run(this.db, "INSERT INTO job_companies (id,name,platform,token,created_at) VALUES (?,?,?,?,?)", id, clip(name, 80) || c.token, c.platform, c.token, now()); return id;
+  }
+  removeCompany(id: string) { run(this.db, "DELETE FROM job_companies WHERE id=?", id); }
+  /** Vrai si une entreprise suivie n'a pas été vérifiée depuis environ une journée. */
+  collectDue(at = Date.now()): boolean { return this.companies().some((c) => !c.lastCheckedAt || at - Date.parse(c.lastCheckedAt) >= COLLECT_EVERY_MS); }
+  /** Interroge toutes les entreprises suivies. Une panne chez l'une n'arrête pas les autres ; deux appels simultanés n'en font qu'un. */
+  collect(): Promise<CollectResult> {
+    return (this.collecting ??= (async () => {
+      const res: CollectResult = { added: 0, errors: 0, companies: 0 };
+      for (const c of this.companies()) {
+        res.companies++;
+        try {
+          const found = await fetchInternships(c, this.get, (url) => !!one(this.db, "SELECT 1 x FROM job_offers WHERE key=?", canonicalUrl(url)));
+          for (const f of found) if (f.title.trim() && f.url && this.add({ ...f, company: c.name, source: PLATFORM_LABEL[c.platform] }).added) res.added++;
+          run(this.db, "UPDATE job_companies SET last_checked_at=?, last_error=NULL, last_found=? WHERE id=?", now(), found.length, c.id);
+        } catch (e: any) { res.errors++; run(this.db, "UPDATE job_companies SET last_checked_at=?, last_error=? WHERE id=?", now(), String(e.message).slice(0, 200), c.id); }
+      }
+      return res;
+    })().finally(() => { this.collecting = undefined; }));
+  }
 
   profile(): JobProfile { return { ...EMPTY_PROFILE, ...getSetting<Partial<JobProfile>>(this.db, SETTING, {}) }; }
   saveProfile(p: Partial<JobProfile>): JobProfile {
@@ -148,7 +179,8 @@ export class Jobs {
     const twin = one<any>(this.db, "SELECT id FROM job_offers WHERE key=? OR (?<>'' AND sig=?)", key, sig, sig); if (twin) return { added: false, id: twin.id };
     if (one<any>(this.db, "SELECT COUNT(*) c FROM job_offers")!.c >= MAX_OFFERS) throw new Error(`${MAX_OFFERS} offres maximum.`);
     const id = uid(); const at = now();
-    run(this.db, "INSERT INTO job_offers (id,key,sig,title,company,location,url,source,text,status,applied_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", id, key, sig, title, company, location, url, o.source || sourceOf(url), text, "new", null, at, at);
+    const applyUrl = hostOf(o.applyUrl ?? "") ? String(o.applyUrl).slice(0, 2000) : "";
+    run(this.db, "INSERT INTO job_offers (id,key,sig,title,company,location,url,source,text,status,applied_at,created_at,updated_at,apply_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", id, key, sig, title, company, location, url, o.source || sourceOf(url), text, "new", null, at, at, applyUrl);
     return { added: true, id };
   }
   importEml(paths: string[]): { added: number; duplicates: number; skipped: { name: string; reason: string }[] } {
@@ -172,7 +204,8 @@ export class Jobs {
       .map((r): Offer => ({ id: r.id, title: r.title, company: r.company, location: r.location, url: r.url, source: r.source, text: r.text, status: r.status, appliedAt: r.applied_at, createdAt: r.created_at, manualOnly: isBlockedSite(r.url), ...scoreOffer(p, r) }))
       .sort((a, b) => Number(a.excluded) - Number(b.excluded) || (b.score ?? -1) - (a.score ?? -1) || b.createdAt.localeCompare(a.createdAt));
   }
-  url(id: string): string | undefined { return one<any>(this.db, "SELECT url FROM job_offers WHERE id=?", id)?.url || undefined; }
+  /** Adresse du formulaire de candidature si elle est connue, sinon la page de l'offre. */
+  url(id: string): string | undefined { const r = one<any>(this.db, "SELECT url, apply_url FROM job_offers WHERE id=?", id); return r?.apply_url || r?.url || undefined; }
   setStatus(id: string, status: JobStatus) {
     if (!JOB_STATUSES.includes(status)) throw new Error("État inconnu.");
     const cur = one<any>(this.db, "SELECT * FROM job_offers WHERE id=?", id); if (!cur) throw new Error("Offre introuvable.");

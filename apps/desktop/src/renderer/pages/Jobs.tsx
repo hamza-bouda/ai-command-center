@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { GraduationCap, FileText, Mail, Plus, ExternalLink, Star, Check, X, RotateCcw, AlertTriangle, Hand } from "lucide-react";
+import { GraduationCap, FileText, Mail, Plus, ExternalLink, Star, Check, X, RotateCcw, AlertTriangle, Hand, RefreshCw } from "lucide-react";
 import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui";
 
 interface Profile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null }
@@ -8,10 +8,13 @@ const errMsg = (e: any) => String(e?.message ?? e).replace(/^Error invoking remo
 const join = (l: string[]) => l.join(", "); const split = (s: string) => s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
 const TABS: [string, string, (o: Offer) => boolean][] = [["todo", "À voir", (o) => o.status === "new" && !o.excluded], ["kept", "Retenues", (o) => o.status === "kept"], ["applied", "Envoyées", (o) => o.status === "applied"], ["out", "Écartées", (o) => o.status === "dismissed" || (o.status === "new" && o.excluded)]];
 const EMPTY = { title: "", company: "", location: "", url: "", text: "" };
+interface Company { id: string; name: string; platform: string; token: string; lastCheckedAt: string | null; lastError: string | null; lastFound: number | null }
+/** Pages carrières vérifiées par un appel réel le 2026-12-01 ; rien n'est suivi sans un clic. */
+const SUGGESTED: [string, string][] = [["Ubisoft", "https://careers.smartrecruiters.com/Ubisoft2"], ["Alan", "https://jobs.ashbyhq.com/alan"], ["Dataiku", "https://job-boards.greenhouse.io/dataiku"], ["Datadog", "https://job-boards.greenhouse.io/datadog"], ["Devoteam", "https://careers.smartrecruiters.com/Devoteam"], ["BoschGroup", "https://careers.smartrecruiters.com/BoschGroup"]];
 
-/** Stages, étape 1 : profil, import des offres, tri local et suivi. L'application n'envoie aucune candidature. */
+/** Stages : profil, collecte quotidienne chez les entreprises suivies, import, tri local et suivi. L'application n'envoie aucune candidature. */
 export default function JobsPage() {
-  const { data: offers, reload } = useData<Offer[]>("jobs.list"); const { data: saved, reload: reloadProfile } = useData<Profile>("jobs.profile");
+  const { data: offers, reload } = useData<Offer[]>("jobs.list", [], { every: 30000 }); const { data: saved, reload: reloadProfile } = useData<Profile>("jobs.profile");
   const [form, setForm] = useState({ keywords: "", locations: "", excludes: "", startDate: "", duration: "" }); const [warning, setWarning] = useState("");
   const [tab, setTab] = useState("todo"); const [adding, setAdding] = useState(false); const [draft, setDraft] = useState(EMPTY); const [busy, setBusy] = useState(false);
   // Le formulaire ne se recharge que si les critères enregistrés changent : ajouter un CV ne doit pas effacer les propositions.
@@ -28,10 +31,14 @@ export default function JobsPage() {
   const add = () => act(async () => { const r = await api("jobs.add", draft); toast(r.added ? "Offre ajoutée." : "Cette offre est déjà dans la liste.", r.added ? "success" : "info"); setAdding(false); setDraft(EMPTY); reload(); });
   const status = (id: string, s: Offer["status"]) => act(async () => { await api("jobs.setStatus", id, s); reload(); });
   const shown = (offers ?? []).filter(TABS.find((t) => t[0] === tab)![2]);
+  const { data: companies, reload: reloadCompanies } = useData<Company[]>("jobs.companies", [], { every: 30000 }); const [careers, setCareers] = useState(""); const [collecting, setCollecting] = useState(false);
+  const collect = async () => { setCollecting(true); try { const r = await api("jobs.collect"); toast(`${r.added} nouvelle(s) offre(s).${r.errors ? ` ${r.errors} entreprise(s) en erreur.` : ""}`, r.errors ? "error" : r.added ? "success" : "info"); } catch (e: any) { toast(errMsg(e), "error"); } finally { setCollecting(false); reload(); reloadCompanies(); } };
+  const follow = (url: string, name = "") => act(async () => { await api("jobs.addCompany", url, name); setCareers(""); reloadCompanies(); void collect(); });
+  const unfollow = (id: string) => act(async () => { await api("jobs.removeCompany", id); reloadCompanies(); });
   const field = (k: keyof typeof form, label: string, placeholder: string) => <label className="block"><span className="label">{label}</span><input className="input" value={form[k]} placeholder={placeholder} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>;
   const cvName = saved?.cvName;
   return <div className="h-full overflow-auto"><div className="max-w-[920px] mx-auto px-8 py-8">
-    <PageHeader title="Stages" sub="Importez vos alertes ou collez une offre : l'application dédoublonne et trie d'après votre profil, sur votre ordinateur. Elle n'envoie aucune candidature."
+    <PageHeader title="Stages" sub="Les stages des entreprises suivies arrivent chaque jour ; vous pouvez aussi importer vos alertes ou coller une offre. Tri sur votre ordinateur, d'après votre profil. Aucune candidature n'est envoyée."
       actions={<><button className="btn" disabled={busy} onClick={() => void importEml()}><Mail size={14} />Importer des e-mails (.eml)</button><button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={14} />Ajouter une offre</button></>} />
     <form className="card p-4" onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="Profil de candidature">
       <div className="flex items-center gap-3 flex-wrap mb-3"><h2 className="text-[15px] font-semibold">Mon profil</h2><span className="text-xs text-muted">{cvName ? `CV : ${cvName}` : "Aucun CV ajouté"}</span>
@@ -40,6 +47,13 @@ export default function JobsPage() {
       <div className="grid gap-3 sm:grid-cols-2">{field("keywords", "Mots-clés (séparés par des virgules)", "data engineer, python, ETL")}{field("locations", "Villes ou régions préférées", "Lille, Paris, télétravail")}{field("excludes", "Mots à exclure", "commercial, 2 mois")}
         <div className="grid grid-cols-2 gap-3">{field("startDate", "Début", "mars 2027")}{field("duration", "Durée (mois)", "6")}</div></div>
       <div className="flex justify-end mt-3"><button className="btn btn-sm btn-primary" disabled={busy}>Enregistrer le profil</button></div></form>
+    <section className="card p-4 mt-4" aria-label="Entreprises suivies">
+      <div className="flex items-center gap-3 flex-wrap"><h2 className="text-[15px] font-semibold">Entreprises suivies</h2><span className="text-xs text-muted">Stages en France, vérifiés une fois par jour tant que l'application est ouverte.</span>
+        <button type="button" className="btn btn-sm ml-auto" disabled={collecting || !companies?.length} onClick={() => void collect()}><RefreshCw size={14} className={collecting ? "animate-spin" : ""} />{collecting ? "Recherche…" : "Actualiser les offres"}</button></div>
+      <form className="flex gap-2 mt-3" onSubmit={(e) => { e.preventDefault(); if (careers.trim()) void follow(careers.trim()); }}><input className="input flex-1" aria-label="Adresse de la page carrières" placeholder="https://jobs.lever.co/entreprise (Greenhouse, Lever, Ashby, SmartRecruiters)" value={careers} onChange={(e) => setCareers(e.target.value)} /><button className="btn btn-primary" disabled={busy || !careers.trim()}><Plus size={14} />Suivre</button></form>
+      <div className="flex gap-1.5 flex-wrap mt-2">{SUGGESTED.filter(([, url]) => !companies?.some((c) => url.endsWith("/" + c.token))).map(([name, url]) => <button key={name} type="button" className="chip" disabled={busy} onClick={() => void follow(url, name)}><Plus size={12} aria-hidden />{name}</button>)}</div>
+      {!!companies?.length && <ul className="mt-3 space-y-1">{companies.map((c) => <li key={c.id} className="flex items-center gap-2 text-xs"><span className="font-medium">{c.name}</span><span className={c.lastError ? "text-warning" : "text-muted"}>{c.lastError ?? (c.lastCheckedAt ? `vérifiée ${ago(c.lastCheckedAt)}` : "pas encore vérifiée")}</span><button type="button" className="btn btn-sm btn-ghost ml-auto" aria-label={`Ne plus suivre ${c.name}`} onClick={() => void unfollow(c.id)}><X size={13} /></button></li>)}</ul>}
+    </section>
     <div className="flex gap-2 mt-6 flex-wrap" role="tablist" aria-label="Suivi des offres">{TABS.map(([id, label, f]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`btn btn-sm ${tab === id ? "btn-primary" : ""}`} onClick={() => setTab(id)}>{label}<span className="tnum">{(offers ?? []).filter(f).length}</span></button>)}</div>
     {!offers ? null : !shown.length ? <EmptyState icon={GraduationCap} title={offers.length ? "Aucune offre dans cette liste" : "Aucune offre pour l'instant"} desc={offers.length ? undefined : "Enregistrez un e-mail d'alerte au format .eml puis importez-le, ou ajoutez une offre en collant son texte."} />
       : <ul className="space-y-3 mt-3" aria-label="Offres">{shown.map((o) => <li key={o.id} className="card p-4">
@@ -48,7 +62,7 @@ export default function JobsPage() {
             <p className="text-xs text-muted break-words">{[o.company, o.location, o.source, ago(o.createdAt)].filter(Boolean).join(" · ")}</p>
             <p className="text-2xs text-muted mt-1 break-words">{o.reasons.join(" · ")}</p>
             {o.manualOnly && <p className="text-2xs text-muted mt-1 flex gap-1.5 items-center"><Hand size={12} aria-hidden />{o.source} : candidature à envoyer vous-même sur le site.</p>}
-            {o.text && <details className="mt-1.5"><summary className="text-xs text-fg2 cursor-pointer">Voir le texte</summary><p className="text-xs text-muted whitespace-pre-wrap break-words mt-1 max-h-64 overflow-auto">{o.text}</p></details>}
+            {o.text && <details className="mt-1.5"><summary className="text-xs text-fg2 cursor-pointer">Voir le détail</summary><p className="text-xs text-muted whitespace-pre-wrap break-words mt-1 max-h-64 overflow-auto">{o.text}</p></details>}
             <div className="flex items-center gap-2 mt-3 flex-wrap">
               {o.url && <button className="btn btn-sm" onClick={() => void act(() => api("jobs.open", o.id))}><ExternalLink size={14} />Ouvrir dans mon navigateur</button>}
               {o.status !== "kept" && o.status !== "applied" && <button className="btn btn-sm" disabled={busy} onClick={() => void status(o.id, "kept")}><Star size={14} />Retenir</button>}

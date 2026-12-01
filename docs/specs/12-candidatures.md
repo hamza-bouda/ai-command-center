@@ -2,7 +2,9 @@
 
 ## État
 - **Étape 1 codée** (page « Stages ») : profil et CV, import `.eml` ou offre collée, dédoublonnage, tri local sans token, suivi (à voir, retenue, envoyée, écartée). La lecture des alertes n'a été essayée que sur des e-mails fabriqués : à ajuster sur de vraies alertes.
-- Étapes 2 à 4 : pas commencées. La liste de sites bloqués existe mais ne sert pour l'instant qu'à signaler les candidatures manuelles (aucune page n'est lue).
+- **Étape 2 codée** (2026-12-01) : « Entreprises suivies » via les API publiques de Greenhouse, Lever, Ashby et SmartRecruiters ; stages en France seulement ; une collecte par jour tant que l'application est ouverte. Autres pages carrières, France Travail et lecture de boîte e-mail : pas faits.
+- Welcome to the Jungle : ses CGU (version du 27 avril 2026, section 10) interdisent robots et extraction automatisée. Bloqué, comme LinkedIn, Indeed, Glassdoor ; HelloWork aussi, faute de lecture de ses conditions.
+- Étapes 3 et 4 (bouton « Postuler ») : pas commencées. Un essai du remplissage par agent sur un faux site vient d'abord.
 
 ## Problème
 Chercher chaque jour les offres de stage sur de nombreux sites, trier, rédiger et remplir les mêmes formulaires prend des heures.

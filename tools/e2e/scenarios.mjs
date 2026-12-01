@@ -237,6 +237,14 @@ export const scenarios = {
       check("rien n'a été envoyé au site", posts === 0, String(posts));
       check("LinkedIn refusé dans la fenêtre de candidature", await t.api("apply.open", (await t.api("jobs.add", { title: "Stage LI", url: "https://www.linkedin.com/jobs/view/4999999999" })).id).then(() => false, () => true));
       await t.api("apply.close");
+      for (const n of [1, 2]) { const k = await t.api("jobs.add", { title: `Stage file ${n}`, company: "File", url: `http://127.0.0.1:${srv.address().port}/file${n}` }); await t.api("jobs.setStatus", k.id, "kept"); }
+      await t.go("/"); await t.go("/jobs"); const click = (txt) => t.ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(txt)}))?.click()`);
+      await t.waitFor(`[...document.querySelectorAll('[role=tab]')].some(b=>b.textContent.includes('Retenues'))`, 8000); await click("Retenues");
+      await t.waitFor(`document.body.innerText.includes('offres retenues (2)')`, 8000); await click("offres retenues (2)");
+      const title = `(document.body.innerText.match(/Postuler : Stage file [0-9]/)||[''])[0]`; await t.waitFor(`${title}!==''`, 10000); const first = await t.ev(title);
+      await click("J'ai envoyé ma candidature");
+      check("file de candidature : l'offre retenue suivante s'ouvre", await t.waitFor(`${title}!=='' && ${title}!==${JSON.stringify(first)}`, 12000), first);
+      await click("Fermer");
     } finally { srv.close(); }
   },
 

@@ -34,18 +34,18 @@ export const BANK: BankEntry[] = [
   { id: "salary", label: "Prétentions salariales (gratification)", hint: "Selon la grille légale", match: /salair|salary|remuneration|pretention|compensation|gratification|expected pay/ },
   { id: "relocation", label: "Prêt à déménager", hint: "Oui", match: /relocat|demenag|willing to move|located in/ },
   { id: "source", label: "Comment avez-vous connu le poste", hint: "Site de l'entreprise", match: /how did you (hear|find)|where did you (see|hear|find)|comment avez-vous (connu|entendu|trouve)|source/ },
-  { id: "country", label: "Pays", hint: "France", match: /^country|^pays|country of residence|pays de residence/ },
+  { id: "country", label: "Pays", hint: "France", match: /^country|^pays\b|country of residence|pays de residence/ },
   { id: "agreement", label: "Convention de stage fournie par mon école", hint: "Oui", match: /convention|internship agreement|school agreement|tripartite/ },
   { id: "english", label: "Niveau d'anglais", hint: "B2 (courant)", match: /english|anglais/ },
   { id: "motivation", label: "Motivation (texte réutilisable)", hint: "Quelques phrases sur ce que vous cherchez", match: /why (do you|are you|would you)|motivation|pourquoi|what excites|what attracts|cover letter|lettre de motivation|tell us about yourself|presentez-vous/, long: true },
 ];
 /** Interdit même avec une réponse enregistrée : un consentement ou une donnée de diversité est un acte personnel. */
-const NEVER = /consent|consens|rgpd|gdpr|privacy|confidentialite|donnees personnelles|j'accepte|i agree|i accept|conditions generales|terms|gender|genre|sexe?|ethnic|race|disabilit|handicap|rqth|veteran|religion|orientation|birth|naissance|age|criminal|casier/;
-const yesno = (v: string): "y" | "n" | "" => (/^(oui|yes|o|y|true|ok)/.test(norm(v)) ? "y" : /^(non|no|n|false)/.test(norm(v)) ? "n" : "");
+const NEVER = /consent|consens|rgpd|gdpr|privacy|confidentialite|donnees personnelles|j'accepte|i agree|i accept|conditions generales|terms|gender|genre|\bsexe?\b|ethnic|\brace\b|disabilit|handicap|rqth|veteran|religion|orientation|birth|naissance|\bage\b|criminal|casier/;
+const yesno = (v: string): "y" | "n" | "" => (/^(oui|yes|o|y|true|ok)\b/.test(norm(v)) ? "y" : /^(non|no|n|false)\b/.test(norm(v)) ? "n" : "");
 /** Valeur à écrire dans une liste : l'option du site qui correspond à la réponse (oui/non compris), sinon rien. */
-function pickOption(options: string[], value: string): string | undefined {
+export function pickOption(options: string[], value: string): string | undefined {
   const v = norm(value); const exact = options.find((o) => norm(o) === v); if (exact) return exact;
-  const yn = yesno(value); if (yn) { const hit = options.filter((o) => (yn === "y" ? /^(yes|oui)/ : /^(no|non)/).test(norm(o))); if (hit.length === 1) return hit[0]; }
+  const yn = yesno(value); if (yn) { const hit = options.filter((o) => (yn === "y" ? /^(yes|oui)\b/ : /^(no|non)\b/).test(norm(o))); if (hit.length === 1) return hit[0]; }
   const part = options.filter((o) => v.length >= 3 && (norm(o).includes(v) || v.includes(norm(o)))); return part.length === 1 ? part[0] : undefined;
 }
 const bankFor = (f: FormField) => { const q = norm(f.label || f.name); return q && q.length <= 300 ? BANK.find((b) => b.match.test(q)) : undefined; };

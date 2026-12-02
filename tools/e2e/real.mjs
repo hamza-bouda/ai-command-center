@@ -1,0 +1,62 @@
+// Essais RÉELS (consomment un peu d'abonnement Claude/Codex) : `node tools/e2e/real.mjs <scénario>`. Non exécuté par la CI.
+import { spawn } from "node:child_process"; import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join, resolve } from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
+import { connect } from "./cdp.mjs";
+const require = createRequire(import.meta.url); const electron = require("electron"); const root = resolve(fileURLToPath(import.meta.url), "../../..");
+const name = process.argv[2]; const PORT = 9800 + Math.floor(Math.random() * 150); const data = mkdtempSync(join(tmpdir(), "acc-real-"));
+const app = spawn(electron, [join(root, "apps/desktop"), `--remote-debugging-port=${PORT}`, `--user-data-dir=${data}`, "--disable-gpu"], { env: { ...process.env, ACC_E2E: "1" }, stdio: "ignore" });
+let ok = 0, ko = 0; const check = (l, c, x = "") => { c ? ok++ : ko++; console.log(`${c ? "OK  " : "KO  "} ${l}${x ? "  " + x : ""}`); };
+const type = (t, sel, v) => t.ev(`(()=>{const ta=document.querySelector(${JSON.stringify(sel)});Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(ta,${JSON.stringify(v)});ta.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+async function until(f, ms, step = 1500) { const t0 = Date.now(); while (Date.now() - t0 < ms) { const r = await f(); if (r) return r; await new Promise((r) => setTimeout(r, step)); } return null; }
+const S = {
+  async auto_chat(t) {
+    const p = await t.api("providers.all"); console.log("fournisseurs :", JSON.stringify(Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { auth: v.authenticated, mode: v.authMode }]))));
+    await t.go("/"); await t.waitFor(`!!document.querySelector('textarea[aria-label="Message"]')`, 8000);
+    await type(t, 'textarea[aria-label="Message"]', "Réponds uniquement par le mot : pong"); await t.sleep(600);
+    check("pastille Auto → Chat", await t.ev(`[...document.querySelectorAll('button.chip')].some(b=>b.innerText.includes('Auto → Chat'))`));
+    await t.ev(`document.querySelector('button[aria-label="Envoyer"]').click()`);
+    check("navigation vers le Chat", await t.waitFor(`location.hash.startsWith('#/chat')`, 15000), await t.ev("location.hash"));
+    const done = await until(async () => { const l = await t.api("conv.list", { mode: "chat" }); if (!l.length) return null; const m = await t.api("conv.messages", l[0].id); const a = m.filter((x) => x.role === "assistant" && x.status); return a.length ? { conv: l[0], a: a[a.length - 1] } : null; }, 120000);
+    check("réponse reçue du modèle", !!done && done.a.status === "completed", done ? `${done.conv.provider} → « ${String(done.a.content).slice(0, 60)} »` : "aucune réponse");
+    if (done) check("réponse conforme (pong)", /pong/i.test(done.a.content));
+  },
+  async auto_work(t) {
+    await t.go("/"); await t.waitFor(`!!document.querySelector('textarea[aria-label="Message"]')`, 8000);
+    await type(t, 'textarea[aria-label="Message"]', "Prépare un livrable : un fichier texte livrable.txt contenant uniquement le mot ok."); await t.sleep(600);
+    check("pastille Auto → Work", await t.ev(`[...document.querySelectorAll('button.chip')].some(b=>b.innerText.includes('Auto → Work'))`));
+    await t.ev(`document.querySelector('button[aria-label="Envoyer"]').click()`);
+    await t.sleep(4000); console.log("diag", JSON.stringify({ works: (await t.api("work.list", {})).length, disabled: await t.ev(`document.querySelector('button[aria-label="Envoyer"]')?.disabled`), hash: await t.ev("location.hash") }));
+    check("navigation vers Work", await t.waitFor(`location.hash.startsWith('#/work')`, 15000), await t.ev("location.hash + ' | ' + [...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.innerText).join(' / ').slice(0,300)"));
+    const w = await until(async () => { const l = await t.api("work.list", {}); if (!l.length) return null; const m = await t.api("conv.messages", l[0].conversation_id); const a = m.filter((x) => x.role === "assistant" && x.status); return a.length ? { w: l[0], a: a[a.length - 1] } : null; }, 180000);
+    check("réponse reçue", !!w && w.a.status === "completed", w ? String(w.a.content).slice(0, 80) : "aucune");
+    if (w) { await t.sleep(1500); const d = await t.api("work.deliverables", w.w.id); check("livrable présent dans le dossier du travail", d.some((f) => /livrable/i.test(f.rel ?? f.name ?? "")), JSON.stringify(d.map((f) => f.rel ?? f.name))); }
+  },
+  async auto_code(t) {
+    const dir = join(tmpdir(), "acc-real-proj-" + Date.now()); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, "a.txt"), "statut: bug");
+    const pid = await t.api("projects.create", { name: "ProjetReel", path: dir }); await t.ev(`localStorage.setItem("acc.code.project", ${JSON.stringify(pid)})`);
+    await t.go("/"); await t.send("Page.reload"); await t.sleep(2500); await t.waitFor(`!!document.querySelector('textarea[aria-label="Message"]')`, 8000);
+    await type(t, 'textarea[aria-label="Message"]', "Corrige le bug dans a.txt : remplace le mot bug par ok."); await t.sleep(700);
+    check("pastille Auto → Code · ProjetReel", await t.ev(`[...document.querySelectorAll('button.chip')].some(b=>b.innerText.includes('Auto → Code') && b.innerText.includes('ProjetReel'))`));
+    await t.ev(`document.querySelector('button[aria-label="Envoyer"]').click()`);
+    check("navigation vers Code", await t.waitFor(`location.hash.startsWith('#/code')`, 15000), await t.ev("location.hash"));
+    const r = await until(async () => { const l = await t.api("conv.list", { mode: "code", submode: "direct" }); if (!l.length) return null; const m = await t.api("conv.messages", l[0].id); const a = m.filter((x) => x.role === "assistant" && x.status); return a.length ? a[a.length - 1] : null; }, 240000);
+    check("réponse reçue", !!r && r.status === "completed", r ? String(r.content).slice(0, 80) : "aucune");
+    const { readFileSync } = await import("node:fs"); const c = readFileSync(join(dir, "a.txt"), "utf8"); check("fichier réellement modifié", /ok/.test(c) && !/bug/.test(c), JSON.stringify(c));
+    try { rmSync(dir, { recursive: true, force: true }); } catch { /* ok */ }
+  },
+  async apply_real(t) {
+    const url = process.argv[3]; if (!url) throw new Error("usage : real.mjs apply_real <url du formulaire>");
+    const cv = join(tmpdir(), "acc-real-cv.pdf"); writeFileSync(cv, "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
+    await t.api("apply.testCv", cv); await t.api("apply.saveInfo", { firstName: "Test", lastName: "Candidat", email: "test.candidat@example.com", phone: "0600000000", linkedin: "https://www.linkedin.com/in/test-candidat" });
+    const o = await t.api("jobs.add", { title: "Stage essai réel", url }); await t.api("apply.open", o.id); await t.sleep(8000);
+    const r = await t.api("apply.fill"); console.log(JSON.stringify({ host: r.host, fields: r.fields, frames: r.frames, filled: r.filled, cv: r.cv, ask: r.ask.map((q) => (q.manual ? "[manuel] " : "") + q.label) }, null, 1));
+    const p = await t.api("apply.probe"); console.log("valeurs dans la page :", JSON.stringify(p.values));
+    check("au moins un champ rempli", r.filled.length > 0); check("CV joint", r.cv === "attached", r.cv);
+    await t.api("apply.close");
+  },
+};
+try {
+  const t = await connect(PORT); await t.api("onboarding.finish"); await t.send("Page.reload"); await t.sleep(2500);
+  if (!S[name]) throw new Error("scénario inconnu : " + name + " (" + Object.keys(S).join(", ") + ")"); await S[name](t, { check, type, until }); t.close();
+} catch (e) { ko++; console.log("KO exception :", String(e.message).slice(0, 400)); }
+finally { app.kill(); await new Promise((r) => setTimeout(r, 800)); try { rmSync(data, { recursive: true, force: true }); } catch { /* verrouillé */ } }
+console.log(`\n${ok} réussi(s), ${ko} échec(s).`); process.exit(ko ? 1 : 0);

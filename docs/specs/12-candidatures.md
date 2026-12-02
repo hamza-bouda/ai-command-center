@@ -94,3 +94,6 @@ Essai en lecture seule sur de vrais formulaires (champs reconnus, rien rempli ni
 | SmartRecruiters (Ubisoft) | prénom, nom, e-mail (x2), téléphone, LinkedIn | **non reconnu** | ville (liste), 1 question |
 
 Non essayé : le remplissage et la pièce jointe sur un vrai site (vérifiés sur un faux formulaire local seulement).
+
+### Essai réel du remplissage (2026-12-02)
+Lever (Malt), identité fictive, rien cliqué ni envoyé : nom complet, e-mail, téléphone, LinkedIn remplis ; CV joint (`resume`). Cases et boutons radio non touchés (6 questions laissées à l'utilisateur dont consentement et salaire). Ville (« location ») non remplie faute de ville dans le profil. Commande : `node tools/e2e/real.mjs apply_real <url du formulaire>`. Non essayé : Greenhouse et Ashby en remplissage réel, et SmartRecruiters (CV non reconnu).

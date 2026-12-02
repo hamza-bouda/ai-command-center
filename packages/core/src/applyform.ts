@@ -31,11 +31,14 @@ export function matchKey(f: FormField): keyof Applicant | "fullName" | null {
   return null;
 }
 const isCv = (f: FormField) => /resume|\bcv\b|curriculum/.test(norm(`${f.label} ${f.name}`));
+/** Zone de dépôt « postuler avec un CV » (remplissage automatique par le site) : jamais préférée à la zone de dépôt du CV.
+    Sur SmartRecruiters, le champ est dans un composant web dont seul l'attribut data-test dit à quoi il sert. */
+const isQuickApply = (f: FormField) => /apply[\s_-]?with|container|indeed/.test(norm(`${f.label} ${f.name}`));
 const isOtherFile = (f: FormField) => /cover|motivation|photo|portfolio|transcript|releve|autre|other|additional/.test(norm(`${f.label} ${f.name}`));
 
 export function planFill(fields: FormField[], info: Applicant, answers: Record<string, string>): FillPlan {
   const plan: FillPlan = { fill: [], file: null, ask: [] };
-  const files = fields.filter((f) => f.type === "file"); const cv = files.find(isCv) ?? (files.length === 1 && !isOtherFile(files[0]!) ? files[0] : undefined);
+  const files = fields.filter((f) => f.type === "file"); const cv = files.find((f) => isCv(f) && !isQuickApply(f)) ?? files.find(isCv) ?? (files.length === 1 && !isOtherFile(files[0]!) ? files[0] : undefined);
   for (const f of fields) {
     const label = f.label.trim() || f.name || "Champ sans libellé"; const sensitive = SENSITIVE.test(norm(`${f.label} ${f.name}`));
     const ask = (manual: boolean) => plan.ask.push({ id: f.id, label, type: f.type, required: f.required, options: f.options, sensitive, manual });
@@ -91,7 +94,7 @@ export const COLLECT_SCRIPT = `(() => {
     const root = el.getRootNode(); const by = (el.getAttribute('aria-labelledby') || '').split(' ').map((id) => id && root.getElementById ? text(root.getElementById(id)) : '').join(' ').trim();
     const label = (el.labels && el.labels.length ? text(el.labels[0]) : '') || el.getAttribute('aria-label') || by || text(el.closest('fieldset') && el.closest('fieldset').querySelector('legend')) || el.getAttribute('placeholder') || '';
     const id = 'acc' + (++i); el.setAttribute('data-acc-id', id);
-    out.push({ id, tag, type, name: el.getAttribute('name') || el.id || '', label, combo: el.getAttribute('role') === 'combobox' || el.getAttribute('aria-autocomplete') === 'list', autocomplete: el.getAttribute('autocomplete') || '', required: el.required || el.getAttribute('aria-required') === 'true' || /[*✱]/.test(label),
+    out.push({ id, tag, type, name: [el.getAttribute('name') || el.id || '', root.host && root.host.getAttribute('data-test') || ''].filter(Boolean).join(' '), label, combo: el.getAttribute('role') === 'combobox' || el.getAttribute('aria-autocomplete') === 'list', autocomplete: el.getAttribute('autocomplete') || '', required: el.required || el.getAttribute('aria-required') === 'true' || /[*✱]/.test(label),
       filled: type === 'file' ? !!(el.files && el.files.length) : (type === 'checkbox' || type === 'radio') ? el.checked : !!el.value,
       options: tag === 'select' ? [...el.options].filter((o) => o.value).map((o) => o.text.trim()).slice(0, 60) : [] });
   }

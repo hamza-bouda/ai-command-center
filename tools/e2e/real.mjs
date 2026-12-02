@@ -53,6 +53,11 @@ const S = {
     check("au moins un champ rempli", r.filled.length > 0); check("CV joint", r.cv === "attached", r.cv);
     await t.api("apply.close");
   },
+  async sr_probe(t) {
+    const url = process.argv[3]; const o = await t.api("jobs.add", { title: "Sonde", url }); await t.api("apply.open", o.id); await t.sleep(8000);
+    const js = process.argv[4] ?? `(()=>{const out=[];const walk=(r)=>{for(const e of r.querySelectorAll('*')){if(e.shadowRoot)walk(e.shadowRoot);if(e.matches('input[type=file]'))out.push('FILE '+e.outerHTML.slice(0,200));if(e.matches('button,a,[role=button]')&&/upload|resume|cv|attach|importer|joindre|parcourir|browse/i.test(e.innerText+e.getAttribute('aria-label')))out.push('BTN '+e.tagName+' '+(e.innerText||'').slice(0,60)+' | '+e.getAttribute('aria-label'))}};walk(document);return {url:location.href,title:document.title,frames:[...document.querySelectorAll('iframe')].map(f=>f.src),out}})()`;
+    console.log(JSON.stringify(await t.api("apply.eval", js), null, 1)); await t.api("apply.close");
+  },
 };
 try {
   const t = await connect(PORT); await t.api("onboarding.finish"); await t.send("Page.reload"); await t.sleep(2500);

@@ -12,6 +12,10 @@ describe("remplissage", () => {
     expect(p.fill.map((x) => x.value)).toEqual(["Ana", "Martin", "Ana Martin", "ana@exemple.fr", "0600000000", "https://www.linkedin.com/in/ana", "Lille"]);
     expect(p.file!.id).toBe(cv.id); expect(p.ask).toEqual([]);
   });
+  it("choisit la zone de dépôt du CV, pas celle de « postuler avec un CV » (composant web sans libellé)", () => {
+    const quick = f({ type: "file", label: "Choisissez un fichier ou déposez-le ici", name: "spl-dropzone-file-input-2 apply-with-resume-container" }); const cv = f({ type: "file", label: "Choisissez un fichier ou déposez-le ici", name: "spl-dropzone-file-input-1 resume-upload" });
+    expect(planFill([quick, cv], info, {}).file!.id).toBe(cv.id);
+  });
   it("ne remplit jamais le consentement, le salaire ou une question de diversité, même avec une réponse mémorisée", () => {
     const p = planFill([f({ type: "checkbox", label: "J'accepte la politique de confidentialité", required: true }), f({ label: "Prétentions salariales", required: true }), f({ tag: "select", type: "select", label: "Gender", options: ["Female", "Male"] }), f({ label: "Do you require visa sponsorship?", required: true })], info, { "pretentions salariales": "2000", gender: "Male" });
     expect(p.fill).toEqual([]); expect(p.ask).toHaveLength(4); expect(p.ask.every((q) => q.sensitive)).toBe(true); expect(p.ask[0]!.manual).toBe(true);

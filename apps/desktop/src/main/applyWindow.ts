@@ -67,4 +67,6 @@ export function showApply() { live().show(); }
 
 /** Réservé aux essais de bout en bout. */
 export async function probeApply() { const w = live(); return w.webContents.executeJavaScript(`({ app: typeof window.acc, values: Object.fromEntries([...document.querySelectorAll('input,select,textarea')].map((e) => [e.name, e.type === 'file' ? [...e.files].map((f) => f.name).join() : e.type === 'checkbox' ? e.checked : e.value])) })`); }
+/** Réservé aux essais de bout en bout : lecture d'une expression dans la page. */
+export async function evalApply(code: string) { return live().webContents.executeJavaScript(code); }
 export const currentApplyOffer = () => offerId;

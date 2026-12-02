@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, Wand2, AppWindow, Check } from "lucide-react";
+import { Loader2, Wand2, AppWindow, Check, Bot } from "lucide-react"; import { useData } from "../hooks";
 import { api } from "../api"; import { toast } from "../overlay"; import { Modal } from "../ui";
 
 interface Question { id: string; label: string; type: string; required: boolean; options: string[]; sensitive: boolean; manual: boolean }
@@ -13,11 +13,18 @@ export function ApplyPanel({ offer, onClose, onApplied }: { offer: { id: string;
   const [info, setInfo] = useState<Record<string, string>>({}); const [report, setReport] = useState<Report | null>(null); const [busy, setBusy] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({}); const [keep, setKeep] = useState<Record<string, boolean>>({});
   useEffect(() => { if (!offer) return; setReport(null); setValues({}); setKeep({}); void api("apply.info").then((r) => setInfo(r.info)); }, [offer?.id]);
+  const { data: auto } = useData<{ enabled: boolean }>("auto.settings");
+  // Le remplissage part tout seul une fois la page chargée (une seconde fois si le formulaire n'était pas encore affiché).
+  useEffect(() => {
+    if (!offer) return; let alive = true; const run = async (retry: boolean) => { try { await api("apply.saveInfo", info); const r: Report = await api("apply.fill"); if (!alive) return; setReport(r); if (!r.fields && retry) setTimeout(() => void run(false), 4000); } catch { /* fenêtre pas prête : le bouton reste disponible */ } };
+    const t = setTimeout(() => void run(true), 3500); return () => { alive = false; clearTimeout(t); };
+  }, [offer?.id]);
+  const agent = async () => { if (!offer) return; setBusy(true); try { await api("jobs.setStatus", offer.id, "kept"); const r = await api("auto.one", offer.id, true); toast(r.state === "sent" ? "Candidature envoyée." : `À finir par vous : ${r.reason}`, r.state === "sent" ? "success" : "info"); if (r.state === "sent") { onApplied(offer.id); onClose(); } } catch (e: any) { toast(errMsg(e), "error"); } finally { setBusy(false); } };
   const act = async (f: () => Promise<void>) => { setBusy(true); try { await f(); } catch (e: any) { toast(errMsg(e), "error"); } finally { setBusy(false); } };
   const fill = () => act(async () => { await api("apply.saveInfo", info); setReport(await api("apply.fill")); });
   const answer = (q: Question) => act(async () => { const r = await api("apply.answer", q.id, values[q.id] ?? "", !!keep[q.id]); setReport((cur) => cur && { ...cur, ask: cur.ask.filter((x) => x.id !== q.id), filled: [...cur.filled, q.label] }); if (r.remembered) toast("Réponse retenue pour les prochaines candidatures.", "success"); });
   const close = () => { void api("apply.close"); onClose(); };
-  return <Modal open={!!offer} onClose={close} title={offer ? `Postuler : ${offer.title}`.slice(0, 90) : "Postuler"} footer={<><button className="btn" onClick={close}>Fermer</button><button className="btn" disabled={busy} onClick={() => void act(() => api("apply.show"))}><AppWindow size={14} />Voir le formulaire</button><button className="btn btn-primary" disabled={!offer} onClick={() => { if (offer) { onApplied(offer.id); close(); } }}><Check size={14} />J'ai envoyé ma candidature</button></>}>
+  return <Modal open={!!offer} onClose={close} title={offer ? `Postuler : ${offer.title}`.slice(0, 90) : "Postuler"} footer={<><button className="btn" onClick={close}>Fermer</button><button className="btn" disabled={busy} onClick={() => void act(() => api("apply.show"))}><AppWindow size={14} />Voir le formulaire</button>{auto?.enabled && <button className="btn btn-primary" disabled={busy || !offer} onClick={() => void agent()}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Bot size={14} />}Laisser l'agent finir et envoyer</button>}<button className="btn btn-primary" disabled={!offer} onClick={() => { if (offer) { onApplied(offer.id); close(); } }}><Check size={14} />J'ai envoyé ma candidature</button></>}>
     <div className="space-y-3 max-h-[60vh] overflow-auto">
       <p className="text-xs text-muted">1. Vérifiez vos informations. 2. Dans la fenêtre du site, ouvrez le formulaire. 3. Cliquez sur « Remplir cette page » (à refaire à chaque étape). 4. Relisez, puis envoyez vous-même sur le site.</p>
       <div className="grid gap-2 grid-cols-2">{FIELDS.map(([k, label]) => <label key={k} className="block"><span className="label">{label}</span><input className="input" value={info[k] ?? ""} onChange={(e) => setInfo({ ...info, [k]: e.target.value })} /></label>)}</div>

@@ -93,12 +93,12 @@ async function snapshot(w: BrowserWin, offerId: string) {
   try { const dir = join(app.getPath("userData"), "applications"); mkdirSync(dir, { recursive: true }); const img = await w.webContents.capturePage(); writeFileSync(join(dir, `${offerId.replace(/[^\w-]/g, "")}.png`), img.toPNG()); } catch { /* capture facultative */ }
 }
 
-export async function autoApplyOffer(c: Core, id: string): Promise<RunResult> {
+export async function autoApplyOffer(c: Core, id: string, opts: { show?: boolean } = {}): Promise<RunResult> {
   const offer = c.jobs.list().find((o) => o.id === id); if (!offer) throw new Error("Offre introuvable.");
   const can = c.auto.canRun(id); if (!can.ok) throw new Error(can.why);
   if (offer.status !== "kept") throw new Error("Seules les offres retenues sont envoyées automatiquement.");
   const done = (state: RunState, reason: string): RunResult => { c.auto.record({ offerId: id, state, reason }); if (state === "sent") { c.jobs.setStatus(id, "applied"); closeApply(); } else { try { live().show(); } catch { /* fenêtre fermée */ } } return { offerId: id, title: offer.title, state, reason }; };
-  await openApply(c, id, { show: false });
+  await openApply(c, id, { show: opts.show ?? false });
   try {
     let submits = 0;
     for (let step = 0; step < 8 && !stop; step++) {

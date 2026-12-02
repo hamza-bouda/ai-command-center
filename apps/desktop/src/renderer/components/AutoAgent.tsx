@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Bot, Square, Play, RotateCcw, AppWindow } from "lucide-react";
 import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay";
 
-interface Settings { enabled: boolean; dailyCap: number }
+interface Settings { enabled: boolean }
 interface Rec { offerId: string; state: "sent" | "park" | "error"; reason: string; at: string }
 interface Status { running: boolean; current: string | null; results: { offerId: string; title: string; state: string; reason: string }[] }
 const errMsg = (e: any) => String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
@@ -20,7 +20,6 @@ export function AutoAgent({ kept, titleOf, onChanged }: { kept: number; titleOf:
       <span className="text-xs text-muted">Vous retenez les offres ; l'agent remplit, répond (d'après votre CV, votre profil et vos réponses types) et envoie. {sent ? `${sent} envoyée(s) à ce jour.` : ""}</span></div>
     <div className="flex items-center gap-4 flex-wrap mt-3">
       <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={s.enabled} disabled={busy} onChange={(e) => void act(() => api("auto.save", { enabled: e.target.checked }))} />Mode automatique activé</label>
-      <label className="flex items-center gap-2 text-[13px]">Maximum par jour<input className="input w-16" type="number" min={1} max={40} defaultValue={s.dailyCap} onBlur={(e) => void act(() => api("auto.save", { dailyCap: Number(e.target.value) }))} /></label>
       {st?.running ? <button type="button" className="btn btn-sm ml-auto" onClick={() => void act(() => api("auto.stop"))}><Square size={13} />Arrêter après l'offre en cours</button>
         : <button type="button" className="btn btn-primary btn-sm ml-auto" disabled={busy || !s.enabled || !kept} onClick={() => void act(async () => { await api("auto.start"); toast("L'agent travaille sur vos offres retenues.", "info"); })}><Play size={13} />Lancer l'agent ({kept} offre{kept > 1 ? "s" : ""} retenue{kept > 1 ? "s" : ""})</button>}
     </div>

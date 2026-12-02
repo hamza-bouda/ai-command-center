@@ -12,7 +12,7 @@ const ARTIFACT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, sep, resolve } from "node:path";
 import { createCore, routeIntent, suggestTeam, teamHint, availableConnectors, connectorById, toMcpConfig, BUILTIN_RECIPES, fillRecipe, parseCustomRecipes, RECIPE_MAX_CUSTOM, type Recipe, connectMcp, cancelConnect, claudeStatus, type Core, OUTLOOK_DRAFT_SCRIPT, BANK } from "@acc/core";
-import { autoRun, autoApplyOffer, autoDry, comboDebug, autoStatus, autoStop, stubModel } from "./autoApply.js"; import { openApply, fillApply, answerApply, showApply, closeApply, probeApply, evalApply } from "./applyWindow.js";
+import { logoFor } from "./logos.js"; import { autoRun, autoApplyOffer, autoDry, comboDebug, autoStatus, autoStop, stubModel } from "./autoApply.js"; import { openApply, fillApply, answerApply, showApply, closeApply, probeApply, evalApply } from "./applyWindow.js";
 import { autoUpdater } from "electron-updater"; import { generateFile, kindOf, extOf, unsupportedReason, pdfHtml } from "./filegen";
 
 let core: Core; let win: BrowserWindow | null = null; let pickedRestore: string | null = null;
@@ -69,7 +69,7 @@ function handlers(c: Core): Record<string, (...a: any[]) => unknown> {
     "recipes.removeCustom": (id: string) => { const cur = parseCustomRecipes(c.settings.get("recipes.custom", [])); c.settings.set("recipes.custom", cur.filter((r) => r.id !== String(id)).map(({ id, title, description, mode, prompt }: Recipe) => ({ id, title, description, mode, prompt }))); return true; },
     "estimate.run": (mode: unknown, provider: unknown) => c.estimate(mode === "work" || mode === "code" ? mode : "chat", provider === "codex" ? "codex" : "claude"),
     "inbox.list": () => c.inbox(),
-    "apply.open": (id: unknown) => openApply(c, String(id)), "apply.fill": () => fillApply(c), "apply.show": () => showApply(), "apply.close": () => closeApply(),
+    "apply.open": async (id: unknown) => { await c.jobs.verify({ ids: [String(id)], force: true }); if (c.jobs.list().find((o) => o.id === String(id))?.status === "expired") throw new Error("Cette offre n'est plus disponible : elle a été retirée de la liste."); return openApply(c, String(id)); }, "jobs.verify": (ids: unknown) => c.jobs.verify({ ids: Array.isArray(ids) ? ids.map(String) : undefined }), "logo.get": (d: unknown) => logoFor(String(d ?? "")), "apply.fill": () => fillApply(c), "apply.show": () => showApply(), "apply.close": () => closeApply(),
     "apply.answer": (id: unknown, value: unknown, remember: unknown) => answerApply(c, String(id), String(value ?? "").slice(0, 4000), !!remember),
     "apply.info": () => ({ info: c.applicant.info(), confirmed: c.applicant.confirmed() }), "apply.bank": () => ({ entries: BANK.map((b) => ({ id: b.id, label: b.label, hint: b.hint, long: !!b.long })), values: c.applicant.bank() }), "apply.saveBank": (p: any) => c.applicant.saveBank(p && typeof p === "object" ? p : {}), "auto.settings": () => c.auto.settings(), "auto.save": (p: any) => c.auto.save(p && typeof p === "object" ? p : {}), "auto.log": () => c.auto.log(), "auto.status": () => autoStatus(), "auto.stop": () => autoStop(),
     "auto.start": () => { if (!c.auto.settings().enabled) throw new Error("Activez d'abord le mode automatique."); void autoRun(c).catch(() => undefined); return { ...autoStatus(), running: true }; }, "auto.one": (id: unknown, show: unknown) => autoApplyOffer(c, String(id), { show: !!show }),

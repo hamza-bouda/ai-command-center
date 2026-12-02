@@ -3,12 +3,12 @@ import { basename, extname, join } from "node:path";
 import { DB, all, one, run, uid, now } from "./db.js";
 import { getSetting, setSetting } from "./settings.js";
 import { detectCompany, fetchInternships, fetchJson, FetchJson, PLATFORM_LABEL, Platform } from "./jobsources.js";
-import { unescapeHtml } from "./jobtext.js";
+import { unescapeHtml } from "./jobtext.js"; import { checkOffer, defaultProbe, type Probe } from "./liveness.js"; import { companyDomain } from "./companies.js";
 
 /** Candidatures de stage, étape 1 : profil, import d'offres (alertes .eml ou texte collé), dédoublonnage, tri local (aucun token), suivi.
  *  Aucune page de recrutement n'est lue ni pilotée ici : tout vient de ce que l'utilisateur dépose. */
 
-export const JOB_STATUSES = ["new", "kept", "applied", "dismissed"] as const;
+export const JOB_STATUSES = ["new", "kept", "applied", "dismissed", "expired"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 export interface JobProfile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null; fromEmail: string }
 export const EMPTY_PROFILE: JobProfile = { keywords: [], locations: [], excludes: [], startDate: "", durationMonths: null, cvName: null, cvReadable: null, fromEmail: "" };
@@ -17,7 +17,7 @@ export interface FollowedCompany { id: string; name: string; platform: Platform;
 export interface CollectResult { added: number; errors: number; companies: number }
 export const MAX_COMPANIES = 100; export const COLLECT_EVERY_MS = 20 * 3600_000;
 export interface Score { score: number | null; excluded: boolean; reasons: string[] }
-export interface Offer extends Score { id: string; title: string; company: string; location: string; url: string; source: string; text: string; status: JobStatus; manualOnly: boolean; appliedAt: string | null; createdAt: string }
+export interface Offer extends Score { id: string; title: string; company: string; domain: string; location: string; url: string; source: string; text: string; status: JobStatus; manualOnly: boolean; appliedAt: string | null; createdAt: string }
 
 export const MAX_OFFERS = 5000; export const MAX_EML_BYTES = 5 * 1024 * 1024; export const MAX_OFFERS_PER_EMAIL = 100; export const MAX_OFFER_TEXT = 20_000;
 const SETTING = "jobs.profile";
@@ -129,7 +129,7 @@ const cleanList = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map((x
 
 export class Jobs {
   private collecting?: Promise<CollectResult>;
-  constructor(private db: DB, private dir: string, private convert: (file: string) => Promise<string>, private get: FetchJson = fetchJson) {}
+  constructor(private db: DB, private dir: string, private convert: (file: string) => Promise<string>, private get: FetchJson = fetchJson, private probe: Probe = defaultProbe) {}
 
   cvFile(): string | null { return getSetting<string | null>(this.db, "jobs.cvFile", null); }
   cvText(): string { return getSetting<string>(this.db, "jobs.cvText", ""); }
@@ -157,6 +157,7 @@ export class Jobs {
           run(this.db, "UPDATE job_companies SET last_checked_at=?, last_error=NULL, last_found=? WHERE id=?", now(), found.length, c.id);
         } catch (e: any) { res.errors++; run(this.db, "UPDATE job_companies SET last_checked_at=?, last_error=? WHERE id=?", now(), String(e.message).slice(0, 200), c.id); }
       }
+      try { await this.verify(); } catch { /* la vérification ne doit jamais faire échouer la collecte */ }
       return res;
     })().finally(() => { this.collecting = undefined; }));
   }
@@ -215,8 +216,21 @@ export class Jobs {
   list(): Offer[] {
     const p = this.profile();
     return all<any>(this.db, "SELECT * FROM job_offers ORDER BY created_at DESC")
-      .map((r): Offer => ({ id: r.id, title: r.title, company: r.company, location: r.location, url: r.url, source: r.source, text: r.text, status: r.status, appliedAt: r.applied_at, createdAt: r.created_at, manualOnly: isBlockedSite(r.url), ...scoreOffer(p, r) }))
+      .map((r): Offer => ({ id: r.id, title: r.title, company: r.company, domain: companyDomain(r.company), location: r.location, url: r.url, source: r.source, text: r.text, status: r.status, appliedAt: r.applied_at, createdAt: r.created_at, manualOnly: isBlockedSite(r.url), ...scoreOffer(p, r) }))
       .sort((a, b) => Number(a.excluded) - Number(b.excluded) || (b.score ?? -1) - (a.score ?? -1) || b.createdAt.localeCompare(a.createdAt));
+  }
+  /** Retire de la liste les offres qui ne sont plus ouvertes (preuve seulement : 404, absente de l'API, texte « n'est plus valable »).
+   *  Sans `force`, une offre vérifiée depuis moins de `maxAgeMs` n'est pas revérifiée. Les offres envoyées ou écartées ne sont pas concernées. */
+  async verify(o: { ids?: string[]; force?: boolean; maxAgeMs?: number } = {}): Promise<{ checked: number; expired: number }> {
+    const seen = getSetting<Record<string, string>>(this.db, "jobs.verified", {}); const maxAge = o.maxAgeMs ?? 6 * 3600_000; const at = Date.now();
+    const todo = all<any>(this.db, "SELECT id, url FROM job_offers WHERE status IN ('new','kept')").filter((r) => r.url && !isBlockedSite(r.url) && (!o.ids || o.ids.includes(r.id)) && (o.force || !seen[r.id] || at - Date.parse(seen[r.id]!) >= maxAge));
+    const cache = new Map<string, Promise<any>>(); let expired = 0; let i = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => { while (i < todo.length) {
+      const r = todo[i++]!; const v = await checkOffer(r.url, this.probe, cache);
+      if (v === "closed") { run(this.db, "UPDATE job_offers SET status='expired', updated_at=? WHERE id=?", now(), r.id); expired++; } else seen[r.id] = new Date().toISOString();
+    } }));
+    const ids = new Set(all<any>(this.db, "SELECT id FROM job_offers").map((r) => r.id)); setSetting(this.db, "jobs.verified", Object.fromEntries(Object.entries(seen).filter(([k]) => ids.has(k))));
+    return { checked: todo.length, expired };
   }
   /** Adresse du formulaire de candidature si elle est connue, sinon la page de l'offre. */
   url(id: string): string | undefined { const r = one<any>(this.db, "SELECT url, apply_url FROM job_offers WHERE id=?", id); return r?.apply_url || r?.url || undefined; }

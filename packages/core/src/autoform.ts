@@ -7,7 +7,7 @@ export interface ChoiceOption { id: string; label: string }
 export interface ChoiceGroup { id: string; question: string; options: ChoiceOption[]; required: boolean; chosen: boolean }
 export interface CheckBox { id: string; label: string; required: boolean; checked: boolean }
 export interface PageButton { id: string; text: string }
-export interface PageScan { url: string; groups: ChoiceGroup[]; checks: CheckBox[]; buttons: PageButton[]; captcha: boolean; success: boolean; errors: number }
+export interface PageScan { closed: boolean; url: string; groups: ChoiceGroup[]; checks: CheckBox[]; buttons: PageButton[]; captcha: boolean; success: boolean; errors: number }
 
 /** Lit les choix, cases, boutons, captcha, page de confirmation. Pose un attribut data-acc-id sur les éléments à cliquer. Lecture seule hormis cet attribut. */
 export const SCAN_SCRIPT = String.raw`(() => {
@@ -39,7 +39,8 @@ export const SCAN_SCRIPT = String.raw`(() => {
   const body = (document.body.innerText || '').slice(0, 4000);
   const success = /thank you for (applying|your (application|interest)|submitting)|(application|candidature) (has been |was |a bien été |est bien )?(submitted|received|sent|envoyée|reçue|enregistrée)|we('ve| have) received your application|successfully (applied|submitted)|merci (pour votre candidature|d'avoir postulé)|votre candidature (a bien|a été|est bien)/i.test(body) || /\/(confirmation|thanks?|submitted|success)\b/i.test(location.pathname);
   const errors = all.filter((e) => e.getAttribute('aria-invalid') === 'true' && vis(e)).length + all.filter((e) => e.matches('[role=alert]') && vis(e) && text(e).length > 2).length;
-  return { url: location.href, groups, checks, buttons, captcha, success, errors };
+  const closed = !success && !all.some((e) => e.matches('input,textarea,select') && vis(e)) && /no longer (available|open|accepting|valid|active)|n['’]est plus (valable|disponible|ouverte)|(job|position|posting|role|offer) (has been |is |was )?(filled|closed|expired|removed)|offre (expir[ée]e|cl[ôo]tur[ée]e|retir[ée]e|pourvue)|page (not found|introuvable)/i.test(body);
+  return { url: location.href, closed, groups, checks, buttons, captcha, success, errors };
 })()`;
 
 /** Centre d'un élément marqué, après l'avoir amené à l'écran (coordonnées de la fenêtre). */
@@ -80,24 +81,21 @@ export function nextButton(buttons: PageButton[]): { id: string; kind: "submit" 
   const next = ok.find((b) => /^(next|suivant|continue|continuer|review|vérifier|étape suivante)\b/i.test(b.text)); return next ? { id: next.id, kind: "next" } : null;
 }
 
-export interface AutoSettings { enabled: boolean; dailyCap: number }
+export interface AutoSettings { enabled: boolean }
 export type AutoState = "sent" | "park" | "error";
 export interface AutoRecord { offerId: string; state: AutoState; reason: string; at: string }
-export const AUTO_DEFAULT_CAP = 15; export const AUTO_MAX_CAP = 40;
 
-/** Interrupteur et plafond quotidien, journal des essais. Rien ne tourne tant que l'utilisateur n'a pas activé le mode automatique. */
+/** Interrupteur et journal des essais (aucune limite de nombre : l'utilisateur postule autant qu'il veut). Rien ne tourne tant que l'utilisateur n'a pas activé le mode automatique. */
 export class AutoStore {
   constructor(private db: DB) {}
-  settings(): AutoSettings { const s = getSetting<Partial<AutoSettings>>(this.db, "jobs.auto", {}); return { enabled: s.enabled === true, dailyCap: Math.min(AUTO_MAX_CAP, Math.max(1, Math.round(Number(s.dailyCap) || AUTO_DEFAULT_CAP))) }; }
-  save(p: Partial<AutoSettings>) { const next = { ...this.settings(), ...(typeof p.enabled === "boolean" ? { enabled: p.enabled } : {}), ...(p.dailyCap ? { dailyCap: Math.min(AUTO_MAX_CAP, Math.max(1, Math.round(Number(p.dailyCap)))) } : {}) }; setSetting(this.db, "jobs.auto", next); return next; }
+  settings(): AutoSettings { return { enabled: getSetting<Partial<AutoSettings>>(this.db, "jobs.auto", {}).enabled === true }; }
+  save(p: Partial<AutoSettings>) { const next = { enabled: typeof p.enabled === "boolean" ? p.enabled : this.settings().enabled }; setSetting(this.db, "jobs.auto", next); return next; }
   log(): Record<string, AutoRecord> { return getSetting<Record<string, AutoRecord>>(this.db, "jobs.auto.log", {}); }
   record(r: Omit<AutoRecord, "at">, at = new Date().toISOString()) { const log = this.log(); log[r.offerId] = { ...r, reason: r.reason.slice(0, 400), at }; const keep = Object.values(log).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 500); setSetting(this.db, "jobs.auto.log", Object.fromEntries(keep.map((x) => [x.offerId, x]))); }
-  sentToday(day = new Date().toISOString().slice(0, 10)): number { return Object.values(this.log()).filter((r) => r.state === "sent" && r.at.startsWith(day)).length; }
   /** Pas deux fois la même offre : envoyée, ou déjà tentée et mise de côté (à reprendre à la main ou après un nouveau clic). */
-  canRun(offerId: string, day?: string): { ok: boolean; why?: string } {
-    const s = this.settings(); if (!s.enabled) return { ok: false, why: "Le mode automatique est désactivé." };
+  canRun(offerId: string): { ok: boolean; why?: string } {
+    if (!this.settings().enabled) return { ok: false, why: "Le mode automatique est désactivé." };
     if (this.log()[offerId]?.state === "sent") return { ok: false, why: "Cette offre est déjà envoyée." };
-    if (this.sentToday(day) >= s.dailyCap) return { ok: false, why: `Plafond de ${s.dailyCap} candidatures par jour atteint.` };
     return { ok: true };
   }
 }

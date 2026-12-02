@@ -96,6 +96,7 @@ async function snapshot(w: BrowserWin, offerId: string) {
 export async function autoApplyOffer(c: Core, id: string, opts: { show?: boolean } = {}): Promise<RunResult> {
   const offer = c.jobs.list().find((o) => o.id === id); if (!offer) throw new Error("Offre introuvable.");
   const can = c.auto.canRun(id); if (!can.ok) throw new Error(can.why);
+  await c.jobs.verify({ ids: [id], force: true }); if (c.jobs.list().find((o) => o.id === id)?.status === "expired") throw new Error("Cette offre n'est plus disponible : elle a été retirée de la liste.");
   if (offer.status !== "kept") throw new Error("Seules les offres retenues sont envoyées automatiquement.");
   const done = (state: RunState, reason: string): RunResult => { c.auto.record({ offerId: id, state, reason }); if (state === "sent") { c.jobs.setStatus(id, "applied"); closeApply(); } else { try { live().show(); } catch { /* fenêtre fermée */ } } return { offerId: id, title: offer.title, state, reason }; };
   await openApply(c, id, { show: opts.show ?? false });
@@ -104,6 +105,7 @@ export async function autoApplyOffer(c: Core, id: string, opts: { show?: boolean
     for (let step = 0; step < 8 && !stop; step++) {
       await sleep(step ? 1500 : 3500); const w = live();
       let scan = await inPage<PageScan>(w, SCAN_SCRIPT); if (scan.success) return done("sent", "Page de confirmation.");
+      if (scan.closed) { c.jobs.setStatus(id, "expired"); return done("park", "Offre fermée : le site indique qu'elle n'est plus disponible."); }
       const fill = await fillStep(c, w, offer); if (fill.park) return done("park", fill.park);
       scan = await inPage<PageScan>(w, SCAN_SCRIPT); if (scan.captcha) return done("park", "Un captcha est à résoudre par vous.");
       const btn = nextButton(scan.buttons); if (!btn) return done("park", "Aucun bouton d'envoi reconnu.");
@@ -128,9 +130,10 @@ export async function autoRun(c: Core, onDone?: (r: RunResult) => void): Promise
   if (!c.auto.settings().enabled) throw new Error("Activez d'abord le mode automatique.");
   status.running = true; status.results = []; stop = false;
   try {
+    await c.jobs.verify({ force: true }).catch(() => undefined);
     const queue = c.jobs.list().filter((o) => o.status === "kept" && o.url && !o.manualOnly && c.auto.log()[o.id]?.state !== "park");
     for (const o of queue) {
-      if (stop || !c.auto.canRun(o.id).ok) break; status.current = o.title;
+      if (stop || !c.auto.settings().enabled) break; if (!c.auto.canRun(o.id).ok) continue; status.current = o.title;
       try { const r = await autoApplyOffer(c, o.id); status.results.push(r); onDone?.(r); } catch (e: any) { status.results.push({ offerId: o.id, title: o.title, state: "park", reason: String(e?.message ?? e).slice(0, 200) }); }
       if (!stop) await sleep(process.env.ACC_E2E ? 300 : 4000 + Math.random() * 4000);
     }

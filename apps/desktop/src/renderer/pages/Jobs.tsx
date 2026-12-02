@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { GraduationCap, FileText, Mail, Plus, ExternalLink, Star, Check, X, RotateCcw, AlertTriangle, Hand, RefreshCw, Send } from "lucide-react";
-import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui"; import { SpontaneousApply } from "../components/SpontaneousApply"; import { AnswerBank } from "../components/AnswerBank"; import { SUGGESTED } from "../suggestedCompanies"; import { AutoAgent } from "../components/AutoAgent"; import { ApplyPanel } from "../components/ApplyPanel";
+import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui"; import { SpontaneousApply } from "../components/SpontaneousApply"; import { AnswerBank } from "../components/AnswerBank"; import { SUGGESTED } from "../suggestedCompanies"; import { AutoAgent } from "../components/AutoAgent"; import { CompanyLogo } from "../components/CompanyLogo"; import { ApplyPanel } from "../components/ApplyPanel";
 
 interface Profile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null; fromEmail: string }
-interface Offer { id: string; title: string; company: string; location: string; url: string; source: string; text: string; status: "new" | "kept" | "applied" | "dismissed"; manualOnly: boolean; appliedAt: string | null; createdAt: string; score: number | null; excluded: boolean; reasons: string[] }
+interface Offer { id: string; title: string; company: string; domain: string; location: string; url: string; source: string; text: string; status: "new" | "kept" | "applied" | "dismissed" | "expired"; manualOnly: boolean; appliedAt: string | null; createdAt: string; score: number | null; excluded: boolean; reasons: string[] }
 const errMsg = (e: any) => String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 const join = (l: string[]) => l.join(", "); const split = (s: string) => s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
-const TABS: [string, string, (o: Offer) => boolean][] = [["todo", "À voir", (o) => o.status === "new" && !o.excluded], ["kept", "Retenues", (o) => o.status === "kept"], ["applied", "Envoyées", (o) => o.status === "applied"], ["out", "Écartées", (o) => o.status === "dismissed" || (o.status === "new" && o.excluded)]];
+const TABS: [string, string, (o: Offer) => boolean][] = [["todo", "À voir", (o) => o.status === "new" && !o.excluded], ["kept", "Retenues", (o) => o.status === "kept"], ["applied", "Envoyées", (o) => o.status === "applied"], ["out", "Écartées", (o) => o.status === "dismissed" || o.status === "expired" || (o.status === "new" && o.excluded)]];
 const EMPTY = { title: "", company: "", location: "", url: "", text: "" };
 interface Company { id: string; name: string; platform: string; token: string; lastCheckedAt: string | null; lastError: string | null; lastFound: number | null }
 /** Pages carrières vérifiées par un appel réel le 2026-12-01 ; rien n'est suivi sans un clic. */
@@ -14,6 +14,8 @@ interface Company { id: string; name: string; platform: string; token: string; l
 /** Stages : profil, collecte quotidienne chez les entreprises suivies, import, tri local et suivi. L'application n'envoie aucune candidature. */
 export default function JobsPage() {
   const { data: offers, reload } = useData<Offer[]>("jobs.list", [], { every: 30000 }); const { data: saved, reload: reloadProfile } = useData<Profile>("jobs.profile");
+  // Les offres fermées sont retirées de la liste : vérification à l'ouverture de la page, puis toutes les 30 minutes.
+  useEffect(() => { let on = true; const check = () => void api("jobs.verify").then(() => on && reload()).catch(() => undefined); check(); const t = setInterval(check, 30 * 60_000); return () => { on = false; clearInterval(t); }; }, []);
   const [form, setForm] = useState({ keywords: "", locations: "", excludes: "", startDate: "", duration: "" }); const [warning, setWarning] = useState("");
   const [tab, setTab] = useState("todo"); const [adding, setAdding] = useState(false); const [draft, setDraft] = useState(EMPTY); const [busy, setBusy] = useState(false);
   // Le formulaire ne se recharge que si les critères enregistrés changent : ajouter un CV ne doit pas effacer les propositions.
@@ -66,16 +68,17 @@ export default function JobsPage() {
     {tab === "kept" && queue.length > 0 && <button type="button" className="btn btn-primary mt-3" disabled={busy} onClick={() => void apply(queue[0]!)}><Send size={14} />Postuler à mes offres retenues ({queue.length}), une par une</button>}
     {!offers ? null : !shown.length ? <EmptyState icon={GraduationCap} title={offers.length ? "Aucune offre dans cette liste" : "Aucune offre pour l'instant"} desc={offers.length ? undefined : "Enregistrez un e-mail d'alerte au format .eml puis importez-le, ou ajoutez une offre en collant son texte."} />
       : <ul className="space-y-3 mt-3" aria-label="Offres">{shown.map((o) => <li key={o.id} className="card p-4">
-        <div className="flex items-start gap-3"><span className="tnum shrink-0 w-11 h-9 rounded-lg bg-accent-subtle text-accent grid place-items-center text-[13px] font-semibold" title="Pertinence sur 100, d'après votre profil">{o.score ?? "—"}</span>
+        <div className="flex items-start gap-3"><CompanyLogo name={o.company} domain={o.domain} size={40} /><span className="tnum shrink-0 w-11 h-9 rounded-lg bg-accent-subtle text-accent grid place-items-center text-[13px] font-semibold" title="Pertinence sur 100, d'après votre profil">{o.score ?? "—"}</span>
           <div className="min-w-0 flex-1"><p className="text-[14px] font-medium break-words">{o.title}</p>
             <p className="text-xs text-muted break-words">{[o.company, o.location, o.source, ago(o.createdAt)].filter(Boolean).join(" · ")}</p>
             <p className="text-2xs text-muted mt-1 break-words">{o.reasons.join(" · ")}</p>
+            {o.status === "expired" && <p className="text-2xs text-warning mt-1">Offre fermée : le site indique qu'elle n'est plus disponible.</p>}
             {o.manualOnly && <p className="text-2xs text-muted mt-1 flex gap-1.5 items-center"><Hand size={12} aria-hidden />{o.source} : candidature à envoyer vous-même sur le site.</p>}
             {o.text && <details className="mt-1.5"><summary className="text-xs text-fg2 cursor-pointer">Voir le détail</summary><p className="text-xs text-muted whitespace-pre-wrap break-words mt-1 max-h-64 overflow-auto">{o.text}</p></details>}
             <div className="flex items-center gap-2 mt-3 flex-wrap">
-              {o.url && !o.manualOnly && o.status !== "applied" && <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void apply(o)}><Send size={14} />Postuler</button>}
+              {o.url && !o.manualOnly && o.status !== "applied" && o.status !== "expired" && <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void apply(o)}><Send size={14} />Postuler</button>}
               {o.url && <button className="btn btn-sm" onClick={() => void act(() => api("jobs.open", o.id))}><ExternalLink size={14} />Ouvrir dans mon navigateur</button>}
-              {o.status !== "kept" && o.status !== "applied" && <button className="btn btn-sm" disabled={busy} onClick={() => void status(o.id, "kept")}><Star size={14} />Retenir</button>}
+              {o.status !== "kept" && o.status !== "applied" && o.status !== "expired" && <button className="btn btn-sm" disabled={busy} onClick={() => void status(o.id, "kept")}><Star size={14} />Retenir</button>}
               {o.status !== "applied" && <button className="btn btn-sm" disabled={busy} onClick={() => void status(o.id, "applied")}><Check size={14} />J'ai postulé</button>}
               {o.status !== "dismissed" && o.status !== "applied" && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void status(o.id, "dismissed")}><X size={14} />Écarter</button>}
               {o.status !== "new" && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void status(o.id, "new")}><RotateCcw size={14} />Remettre « À voir »</button>}

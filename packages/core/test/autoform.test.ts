@@ -22,13 +22,13 @@ describe("candidature automatique", () => {
     for (const s of [SCAN_SCRIPT, rectScript("btn1"), OPTIONS_SCRIPT, valueScript("opt2")]) { expect(() => new Function("return " + s)).not.toThrow(); expect(s).not.toMatch(/\.click\s*\(|\.submit\s*\(|requestSubmit|dispatchEvent/); }
     expect(rectScript('a"];alert(1);//')).toContain('"aalert1"');
   });
-  it("interrupteur, plafond quotidien et pas de renvoi", () => {
-    const a = new AutoStore(openDb(":memory:")); const day = "2026-12-02";
-    expect(a.settings()).toEqual({ enabled: false, dailyCap: 15 }); expect(a.canRun("o1", day).ok).toBe(false);
-    a.save({ enabled: true, dailyCap: 2 }); expect(a.canRun("o1", day).ok).toBe(true);
-    a.record({ offerId: "o1", state: "sent", reason: "" }, `${day}T10:00:00Z`); a.record({ offerId: "o2", state: "park", reason: "captcha" }, `${day}T11:00:00Z`);
-    expect(a.canRun("o1", day)).toMatchObject({ ok: false, why: "Cette offre est déjà envoyée." }); expect(a.canRun("o2", day).ok).toBe(true);
-    a.record({ offerId: "o3", state: "sent", reason: "" }, `${day}T12:00:00Z`); expect(a.canRun("o4", day).why).toMatch(/Plafond de 2/); expect(a.canRun("o4", "2026-12-03").ok).toBe(true);
-    expect(a.save({ dailyCap: 999 }).dailyCap).toBe(40);
+  it("interrupteur, aucune limite de nombre, pas de renvoi d'une offre envoyée", () => {
+    const a = new AutoStore(openDb(":memory:"));
+    expect(a.settings()).toEqual({ enabled: false }); expect(a.canRun("o1").ok).toBe(false);
+    a.save({ enabled: true }); expect(a.canRun("o1").ok).toBe(true);
+    for (let k = 0; k < 60; k++) a.record({ offerId: "s" + k, state: "sent", reason: "" });
+    expect(a.canRun("nouvelle").ok).toBe(true); expect(a.canRun("s3")).toMatchObject({ ok: false, why: "Cette offre est déjà envoyée." });
+    a.record({ offerId: "p", state: "park", reason: "captcha" }); expect(a.canRun("p").ok).toBe(true);
+    a.save({ enabled: false }); expect(a.canRun("p").ok).toBe(false);
   });
 });

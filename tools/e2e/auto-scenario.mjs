@@ -38,7 +38,7 @@ export const auto = async (t, check) => {
     const ids = { ok: await offer("ok"), silent: await offer("silent"), captcha: await offer("captcha"), unknown: await offer("unknown") };
 
     check("refusé tant que le mode automatique est désactivé", /désactivé/.test(await refused(ids.ok)));
-    await t.api("auto.save", { enabled: true, dailyCap: 3 });
+    await t.api("auto.save", { enabled: true });
     const r = await t.api("auto.one", ids.ok);
     check("candidature envoyée après la page de confirmation", r.state === "sent", JSON.stringify(r));
     const q = new URLSearchParams(q1); check("étape 1 : choix Oui, diversité = ne pas répondre, consentement obligatoire coché, marketing non coché", q.get("auth") === "yes" && q.get("gender") === "x" && q.get("consent") === "on" && !q.has("mkt") && q.get("first") === "Ana" && /compétences/.test(q.get("why") ?? ""), q1);
@@ -54,7 +54,7 @@ export const auto = async (t, check) => {
     check("envoi non confirmé : pas marqué envoyé, pas de renvoi", s.state === "park" && /non confirmé/.test(s.reason) && posts.silent === 1, JSON.stringify({ s, posts }));
     check("l'offre non confirmée reste « retenue »", (await t.api("jobs.list")).find((o) => o.id === ids.silent).status === "kept");
     const log = await t.api("auto.log"); check("journal des essais", log[ids.ok]?.state === "sent" && log[ids.captcha]?.state === "park");
-    await t.api("auto.save", { dailyCap: 1 }); check("plafond quotidien respecté", /Plafond/.test(await refused(ids.silent)));
+    const again = await t.api("auto.one", ids.silent); check("aucune limite de nombre : une autre offre peut être tentée", again.state === "park" || again.state === "sent");
     await t.go("/"); await t.go("/jobs"); check("carte « Agent automatique » affichée, avec « À finir par vous »", await t.waitFor(`document.body.innerText.includes('Agent automatique') && document.body.innerText.includes('À finir par vous')`, 8000));
     await t.api("apply.close"); await t.api("auto.save", { enabled: false }); await t.api("auto.stub", null);
     for (const id of Object.values(ids)) await t.api("jobs.setStatus", id, "dismissed"); // ne pas fausser les autres scénarios

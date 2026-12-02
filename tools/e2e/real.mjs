@@ -80,6 +80,12 @@ const S = {
     await t.api("apply.saveBank", { start: "Septembre 2027", duration: "6 mois", authorization: "Oui", sponsorship: "Non", salary: "Selon la grille légale", source: "Site de l'entreprise", country: "France", relocation: "Oui", english: "B2" });
     const o = await t.api("jobs.add", { title: "Stage essai réel", company: "Essai", url }); const r = await t.api("auto.dry", o.id); console.log(JSON.stringify(r, null, 1)); await t.api("apply.close");
   },
+  async verify_real(t) {
+    const add = (title, url) => t.api("jobs.add", { title, company: "Essai", url });
+    await add("Lever retirée", "https://jobs.lever.co/malt/46a08ceb-17d6-4c7b-8614-a9d1fcd787f3"); await add("Ashby ouverte", "https://jobs.ashbyhq.com/doctolib/4d728688-f3ce-446a-9164-d3d9f008abe8"); await add("Page inconnue", "https://www.welcometothejungle.com/fr/companies/zzz/jobs/inexistante_paris");
+    const r = await t.api("jobs.verify"); const l = await t.api("jobs.list"); console.log(JSON.stringify(r), JSON.stringify(l.map((o) => [o.title, o.status])));
+    check("offre retirée détectée", l.find((o) => o.title === "Lever retirée").status === "expired"); check("offre ouverte conservée", l.find((o) => o.title === "Ashby ouverte").status === "new");
+  },
 };
 try {
   const t = await connect(PORT); await t.api("onboarding.finish"); await t.send("Page.reload"); await t.sleep(2500);

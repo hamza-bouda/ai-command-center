@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { GraduationCap, FileText, Mail, Plus, ExternalLink, Star, Check, X, RotateCcw, AlertTriangle, Hand, RefreshCw, Send } from "lucide-react";
-import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui"; import { SpontaneousApply } from "../components/SpontaneousApply"; import { AnswerBank } from "../components/AnswerBank"; import { ApplyPanel } from "../components/ApplyPanel";
+import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui"; import { SpontaneousApply } from "../components/SpontaneousApply"; import { AnswerBank } from "../components/AnswerBank"; import { AutoAgent } from "../components/AutoAgent"; import { ApplyPanel } from "../components/ApplyPanel";
 
 interface Profile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null; fromEmail: string }
 interface Offer { id: string; title: string; company: string; location: string; url: string; source: string; text: string; status: "new" | "kept" | "applied" | "dismissed"; manualOnly: boolean; appliedAt: string | null; createdAt: string; score: number | null; excluded: boolean; reasons: string[] }
@@ -54,6 +54,7 @@ export default function JobsPage() {
         <div className="grid grid-cols-2 gap-3">{field("startDate", "Début", "mars 2027")}{field("duration", "Durée (mois)", "6")}</div></div>
       <div className="flex justify-end mt-3"><button className="btn btn-sm btn-primary" disabled={busy}>Enregistrer le profil</button></div></form>
     <AnswerBank />
+    <AutoAgent kept={queue.length} titleOf={(id) => (offers ?? []).find((o) => o.id === id)?.title ?? "Offre"} onChanged={reload} />
     <SpontaneousApply fromEmail={saved?.fromEmail ?? ""} onFromEmail={async (v) => { await api("jobs.saveProfile", { fromEmail: v }); reloadProfile(); }} />
     <section className="card p-4 mt-4" aria-label="Entreprises suivies">
       <div className="flex items-center gap-3 flex-wrap"><h2 className="text-[15px] font-semibold">Entreprises suivies</h2><span className="text-xs text-muted">Stages en France, vérifiés une fois par jour tant que l'application est ouverte.</span>

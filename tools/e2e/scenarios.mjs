@@ -5,7 +5,6 @@ const realEdges = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge'
 
 import { auto } from "./auto-scenario.mjs";
 export const scenarios = {
-  auto,
   async pages(t, check) {
     const routes = ["/", "/overview", "/chat", "/work", "/code", "/projects", "/agents", "/tasks", "/orchestrator", "/sessions", "/terminal", "/analytics", "/quotas", "/git", "/workflows", "/compare", "/quality", "/automations", "/mcp", "/library", "/knowledge", "/notifications", "/settings"];
     let empty = [];
@@ -257,4 +256,5 @@ export const scenarios = {
     check("le clic place le curseur dans la zone et explique Windows + H", await t.ev(`document.activeElement?.getAttribute('aria-label')==='Message' && document.body.innerText.includes('Windows + H')`));
   },
 };
+scenarios.auto = auto; // en dernier : il laisse un CV et un profil dans l'installation d'essai
 const realEdgeCount = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);

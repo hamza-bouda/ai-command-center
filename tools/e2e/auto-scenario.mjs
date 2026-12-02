@@ -55,6 +55,7 @@ export const auto = async (t, check) => {
     check("l'offre non confirmée reste « retenue »", (await t.api("jobs.list")).find((o) => o.id === ids.silent).status === "kept");
     const log = await t.api("auto.log"); check("journal des essais", log[ids.ok]?.state === "sent" && log[ids.captcha]?.state === "park");
     await t.api("auto.save", { dailyCap: 1 }); check("plafond quotidien respecté", /Plafond/.test(await refused(ids.silent)));
+    await t.go("/"); await t.go("/jobs"); check("carte « Agent automatique » affichée, avec « À finir par vous »", await t.waitFor(`document.body.innerText.includes('Agent automatique') && document.body.innerText.includes('À finir par vous')`, 8000));
     await t.api("apply.close"); await t.api("auto.save", { enabled: false }); await t.api("auto.stub", null);
     for (const id of Object.values(ids)) await t.api("jobs.setStatus", id, "dismissed"); // ne pas fausser les autres scénarios
   } finally { srv.close(); }

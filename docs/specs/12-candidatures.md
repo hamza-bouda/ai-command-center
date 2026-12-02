@@ -57,7 +57,7 @@ La bonne alternance a une API gratuite mais vise l'apprentissage : hors périmè
 4. Remplissage assisté des sites d'entreprises (navigateur Playwright).
 
 ## Hors périmètre
-Contournement de captcha ou d'anti-robot ; envoi sans validation ; messages automatiques aux recruteurs.
+Contournement de captcha ou d'anti-robot ; messages automatiques aux recruteurs. (Décision de l'utilisateur du 2026-12-02 : l'envoi sans validation par candidature est permis en « mode automatique », voir plus bas.)
 
 ## Critères d'acceptation
 Tests unitaires : dédoublonnage, filtre local, états, refus d'envoi sans approbation, refus d'un domaine bloqué. Bout en bout sur un **faux site d'offres local** : aucune candidature réelle envoyée par les tests.
@@ -105,3 +105,12 @@ SmartRecruiters : « Postuler » ouvre directement le formulaire. À la collecte
 - Essai réel (identité fictive, rien envoyé) : Ashby (Alan) remplit début et deux questions de motivation ; Greenhouse (Dataiku) remplit le salaire.
 - **Outlook classique** (essai réel) : le script crée, enregistre et affiche un brouillon avec pièce jointe, sans l'envoyer. Un brouillon d'essai est resté dans « Brouillons » et n'a pas pu être supprimé par l'API (à retirer à la main).
 - **Lettre** (essai réel avec un CV fictif) : 150 mots, objet présent, aucun crochet, uniquement des faits du CV. Commande : `node tools/e2e/real.mjs letter <cv.docx>`.
+
+## Agent automatique (2026-12-02, décision de l'utilisateur)
+L'utilisateur valide en **retenant** les offres ; l'agent remplit, répond, clique et envoie. Le mode est désactivé par défaut et s'active d'un interrupteur.
+- **Garde-fous** : interrupteur et plafond quotidien (15, 40 au plus) ; jamais deux fois la même offre ; « envoyée » seulement sur une page de confirmation ; pas de renvoi si l'envoi n'est pas confirmé ; captures de la page avant l'envoi (dossier `applications` des données de l'application) ; LinkedIn, Indeed, Glassdoor toujours exclus.
+- **Réponses** : modèle de l'utilisateur, à partir du CV, du profil, des réponses types et du descriptif de l'offre seulement ; JSON strict, `null` si incertain. Une question obligatoire sans réponse sûre met l'offre « à finir » et ouvre la fenêtre. Les réponses libres sont retenues pour la suite.
+- **Cases** : seule la case de consentement obligatoire à cette candidature est cochée ; marketing et « opportunités futures » jamais. **Diversité** : « ne pas répondre » si l'option existe, sinon l'offre est mise de côté.
+- **Captcha** : jamais contourné ; l'offre passe « à finir » et l'utilisateur le résout dans la fenêtre.
+- **Essais** : bout en bout sur un faux site local (deux étapes, radios, liste personnalisée, consentement, captcha factice, envoi non confirmé, plafond). Sur de vrais sites (Lever, Greenhouse, Ashby) : remplissage et décision jusqu'au bouton d'envoi **sans cliquer dessus**. Greenhouse (Dataiku) arrive au bouton « Apply » sans rien à finir ; Lever (Malt) et Ashby (Alan) s'arrêtent sur des questions que le CV ne permet pas de trancher, comme prévu. Aucun envoi réel n'a été essayé : ce serait une candidature fictive à un vrai employeur.
+- **Non vérifié** : envoi réel sur un vrai site, comportement des captchas invisibles (Lever, Greenhouse) au moment de l'envoi.

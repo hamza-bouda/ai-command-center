@@ -86,6 +86,7 @@ const S = {
     const r = await t.api("jobs.verify"); const l = await t.api("jobs.list"); console.log(JSON.stringify(r), JSON.stringify(l.map((o) => [o.title, o.status])));
     check("offre retirée détectée", l.find((o) => o.title === "Lever retirée").status === "expired"); check("offre ouverte conservée", l.find((o) => o.title === "Ashby ouverte").status === "new");
   },
+  async logo_real(t) { const a = await t.api("logo.get", "doctolib.fr"); const b = await t.api("logo.get", "zzzzqqq-inexistant.fr"); check("logo récupéré", a.startsWith("data:image/") && a.length > 200, String(a.length)); check("domaine inconnu : pas de logo (initiale affichée)", b === ""); },
 };
 try {
   const t = await connect(PORT); await t.api("onboarding.finish"); await t.send("Page.reload"); await t.sleep(2500);

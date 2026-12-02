@@ -23,6 +23,33 @@ const RULES: [keyof Applicant | "fullName", RegExp][] = [
 ];
 const AUTOCOMPLETE: Record<string, keyof Applicant | "fullName"> = { "given-name": "firstName", "family-name": "lastName", name: "fullName", email: "email", tel: "phone", "address-level2": "city" };
 
+/** Réponses types que l'utilisateur donne une seule fois. Une réponse écrite ici est un choix explicite de sa part : elle sert même pour une question « sensible »
+ *  (salaire, visa, autorisation de travail). Jamais dans la banque : consentement, données personnelles, diversité (genre, origine, handicap…). */
+export interface BankEntry { id: string; label: string; hint: string; match: RegExp; long?: boolean }
+export const BANK: BankEntry[] = [
+  { id: "start", label: "Date de début / disponibilité", hint: "Septembre 2027", match: /when can you start|date de debut|disponibilit|available to start|start date|availab/ },
+  { id: "duration", label: "Durée du stage", hint: "6 mois", match: /duree|how long|duration|length of (the )?internship/ },
+  { id: "authorization", label: "Autorisation de travailler en France", hint: "Oui", match: /right to work|work authori|authorized to work|autorisation de travail|legally (entitled|allowed)|eligible to work/ },
+  { id: "sponsorship", label: "Besoin d'un visa ou d'un parrainage", hint: "Non", match: /sponsor|visa/ },
+  { id: "salary", label: "Prétentions salariales (gratification)", hint: "Selon la grille légale", match: /salair|salary|remuneration|pretention|compensation|gratification|expected pay/ },
+  { id: "relocation", label: "Prêt à déménager", hint: "Oui", match: /relocat|demenag|willing to move|located in/ },
+  { id: "source", label: "Comment avez-vous connu le poste", hint: "Site de l'entreprise", match: /how did you (hear|find)|where did you (see|hear|find)|comment avez-vous (connu|entendu|trouve)|source/ },
+  { id: "country", label: "Pays", hint: "France", match: /^country|^pays|country of residence|pays de residence/ },
+  { id: "agreement", label: "Convention de stage fournie par mon école", hint: "Oui", match: /convention|internship agreement|school agreement|tripartite/ },
+  { id: "english", label: "Niveau d'anglais", hint: "B2 (courant)", match: /english|anglais/ },
+  { id: "motivation", label: "Motivation (texte réutilisable)", hint: "Quelques phrases sur ce que vous cherchez", match: /why (do you|are you|would you)|motivation|pourquoi|what excites|what attracts|cover letter|lettre de motivation|tell us about yourself|presentez-vous/, long: true },
+];
+/** Interdit même avec une réponse enregistrée : un consentement ou une donnée de diversité est un acte personnel. */
+const NEVER = /consent|consens|rgpd|gdpr|privacy|confidentialite|donnees personnelles|j'accepte|i agree|i accept|conditions generales|terms|gender|genre|sexe?|ethnic|race|disabilit|handicap|rqth|veteran|religion|orientation|birth|naissance|age|criminal|casier/;
+const yesno = (v: string): "y" | "n" | "" => (/^(oui|yes|o|y|true|ok)/.test(norm(v)) ? "y" : /^(non|no|n|false)/.test(norm(v)) ? "n" : "");
+/** Valeur à écrire dans une liste : l'option du site qui correspond à la réponse (oui/non compris), sinon rien. */
+function pickOption(options: string[], value: string): string | undefined {
+  const v = norm(value); const exact = options.find((o) => norm(o) === v); if (exact) return exact;
+  const yn = yesno(value); if (yn) { const hit = options.filter((o) => (yn === "y" ? /^(yes|oui)/ : /^(no|non)/).test(norm(o))); if (hit.length === 1) return hit[0]; }
+  const part = options.filter((o) => v.length >= 3 && (norm(o).includes(v) || v.includes(norm(o)))); return part.length === 1 ? part[0] : undefined;
+}
+const bankFor = (f: FormField) => { const q = norm(f.label || f.name); return q && q.length <= 300 ? BANK.find((b) => b.match.test(q)) : undefined; };
+
 export function matchKey(f: FormField): keyof Applicant | "fullName" | null {
   const auto = AUTOCOMPLETE[f.autocomplete.split(" ").pop() ?? ""]; if (auto) return auto;
   if (f.type === "email") return "email"; if (f.type === "tel") return "phone";
@@ -36,7 +63,7 @@ const isCv = (f: FormField) => /resume|\bcv\b|curriculum/.test(norm(`${f.label} 
 const isQuickApply = (f: FormField) => /apply[\s_-]?with|container|indeed/.test(norm(`${f.label} ${f.name}`));
 const isOtherFile = (f: FormField) => /cover|motivation|photo|portfolio|transcript|releve|autre|other|additional/.test(norm(`${f.label} ${f.name}`));
 
-export function planFill(fields: FormField[], info: Applicant, answers: Record<string, string>): FillPlan {
+export function planFill(fields: FormField[], info: Applicant, answers: Record<string, string>, bank: Record<string, string> = {}): FillPlan {
   const plan: FillPlan = { fill: [], file: null, ask: [] };
   const files = fields.filter((f) => f.type === "file"); const cv = files.find((f) => isCv(f) && !isQuickApply(f)) ?? files.find(isCv) ?? (files.length === 1 && !isOtherFile(files[0]!) ? files[0] : undefined);
   for (const f of fields) {
@@ -48,6 +75,9 @@ export function planFill(fields: FormField[], info: Applicant, answers: Record<s
     if (f.combo) { if (f.required || sensitive) ask(true); continue; }
     // Cases et boutons radio : toujours cochés par l'utilisateur, dans la page.
     if (f.type === "checkbox" || f.type === "radio") { if (f.required || sensitive) ask(true); continue; }
+    // Réponse type donnée par l'utilisateur au départ (liste ou texte). Jamais pour un consentement ou une question de diversité.
+    const entry = !NEVER.test(norm(`${f.label} ${f.name}`)) ? bankFor(f) : undefined; const given = entry ? (bank[entry.id] ?? "").trim() : "";
+    if (given) { const v = f.tag === "select" ? pickOption(f.options, given) : given; if (v) { plan.fill.push({ id: f.id, label, value: v }); continue; } }
     if (sensitive) { ask(false); continue; }
     const key = matchKey(f);
     const value = answers[answerKey(label)] ?? (key === "fullName" ? [info.firstName, info.lastName].filter(Boolean).join(" ") : key ? info[key] : "");
@@ -76,6 +106,9 @@ export class ApplicantStore {
   }
   confirmed(): boolean { return !!getSetting<unknown>(this.db, "jobs.applicant", null); }
   save(p: Partial<Applicant>) { const next = { ...this.info() }; for (const k of APPLICANT_KEYS) if (typeof p[k] === "string") next[k] = p[k]!.replace(/[\r\n]+/g, " ").trim().slice(0, 200); setSetting(this.db, "jobs.applicant", next); return next; }
+  /** Réponses types (voir BANK) : enregistrées telles que l'utilisateur les écrit. */
+  bank(): Record<string, string> { return getSetting<Record<string, string>>(this.db, "jobs.bank", {}); }
+  saveBank(p: Record<string, unknown>) { const next: Record<string, string> = {}; for (const b of BANK) { const v = typeof p[b.id] === "string" ? (p[b.id] as string).replace(/\r/g, "").trim().slice(0, b.long ? 4000 : 300) : ""; if (v) next[b.id] = v; } setSetting(this.db, "jobs.bank", next); return next; }
   answers(): Record<string, string> { return getSetting<Record<string, string>>(this.db, "jobs.answers", {}); }
   /** Ne mémorise jamais une réponse à une question sensible. */
   remember(label: string, value: string) { const key = answerKey(label); if (!key || SENSITIVE.test(key)) return false; setSetting(this.db, "jobs.answers", { ...this.answers(), [key]: value.slice(0, 4000) }); return true; }

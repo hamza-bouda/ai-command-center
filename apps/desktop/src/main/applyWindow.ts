@@ -47,7 +47,7 @@ async function attach(w: BrowserWindow, fieldId: string, file: string): Promise<
 export async function fillApply(c: Core) {
   const w = live();
   const page = await inPage<{ fields: FormField[]; frames: number; host: string }>(w, COLLECT_SCRIPT);
-  const plan = planFill(page.fields, c.applicant.info(), c.applicant.answers());
+  const plan = planFill(page.fields, c.applicant.info(), c.applicant.answers(), c.applicant.bank());
   const done = new Set(await inPage<string[]>(w, fillScript(plan.fill)));
   let cv: "attached" | "missing" | "failed" | "none" = "none";
   if (plan.file) { const file = c.jobs.cvFile(); cv = !file || !existsSync(file) ? "missing" : (await attach(w, plan.file.id, file)) ? "attached" : "failed"; }

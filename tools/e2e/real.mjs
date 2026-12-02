@@ -1,8 +1,11 @@
 // Essais RÉELS (consomment un peu d'abonnement Claude/Codex) : `node tools/e2e/real.mjs <scénario>`. Non exécuté par la CI.
-import { spawn } from "node:child_process"; import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join, resolve } from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process"; import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, symlinkSync, rmdirSync } from "node:fs"; import { tmpdir } from "node:os"; import { join, resolve } from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
 import { connect } from "./cdp.mjs";
 const require = createRequire(import.meta.url); const electron = require("electron"); const root = resolve(fileURLToPath(import.meta.url), "../../..");
 const name = process.argv[2]; const PORT = 9800 + Math.floor(Math.random() * 150); const data = mkdtempSync(join(tmpdir(), "acc-real-"));
+// Convertisseur de CV déjà installé pour l'application : lien en lecture seule (retiré avant le nettoyage, sans toucher à la cible).
+const conv = join(process.env.APPDATA ?? "", "AI Command Center", "tools", "markitdown"); const convLink = join(data, "tools", "markitdown");
+if (existsSync(conv)) { mkdirSync(join(data, "tools"), { recursive: true }); symlinkSync(conv, convLink, "junction"); }
 const app = spawn(electron, [join(root, "apps/desktop"), `--remote-debugging-port=${PORT}`, `--user-data-dir=${data}`, "--disable-gpu"], { env: { ...process.env, ACC_E2E: "1" }, stdio: "ignore" });
 let ok = 0, ko = 0; const check = (l, c, x = "") => { c ? ok++ : ko++; console.log(`${c ? "OK  " : "KO  "} ${l}${x ? "  " + x : ""}`); };
 const type = (t, sel, v) => t.ev(`(()=>{const ta=document.querySelector(${JSON.stringify(sel)});Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(ta,${JSON.stringify(v)});ta.dispatchEvent(new Event('input',{bubbles:true}));})()`);
@@ -47,7 +50,7 @@ const S = {
     const url = process.argv[3]; if (!url) throw new Error("usage : real.mjs apply_real <url du formulaire>");
     const cv = join(tmpdir(), "acc-real-cv.pdf"); writeFileSync(cv, "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
     await t.api("apply.testCv", cv); await t.api("apply.saveInfo", { firstName: "Test", lastName: "Candidat", email: "test.candidat@example.com", phone: "0600000000", linkedin: "https://www.linkedin.com/in/test-candidat" });
-    const o = await t.api("jobs.add", { title: "Stage essai réel", url }); await t.api("apply.open", o.id); await t.sleep(8000);
+    await t.api("apply.saveBank", { start: "Septembre 2027", salary: "Selon la grille légale", sponsorship: "Non", authorization: "Oui", source: "Site de l'entreprise", motivation: "Je cherche un stage pour appliquer mes compétences en data." }); const o = await t.api("jobs.add", { title: "Stage essai réel", url }); await t.api("apply.open", o.id); await t.sleep(8000);
     const r = await t.api("apply.fill"); console.log(JSON.stringify({ host: r.host, fields: r.fields, frames: r.frames, filled: r.filled, cv: r.cv, ask: r.ask.map((q) => (q.manual ? "[manuel] " : "") + q.label) }, null, 1));
     const p = await t.api("apply.probe"); console.log("valeurs dans la page :", JSON.stringify(p.values));
     check("au moins un champ rempli", r.filled.length > 0); check("CV joint", r.cv === "attached", r.cv);
@@ -58,10 +61,22 @@ const S = {
     const js = process.argv[4] ?? `(()=>{const out=[];const walk=(r)=>{for(const e of r.querySelectorAll('*')){if(e.shadowRoot)walk(e.shadowRoot);if(e.matches('input[type=file]'))out.push('FILE '+e.outerHTML.slice(0,200));if(e.matches('button,a,[role=button]')&&/upload|resume|cv|attach|importer|joindre|parcourir|browse/i.test(e.innerText+e.getAttribute('aria-label')))out.push('BTN '+e.tagName+' '+(e.innerText||'').slice(0,60)+' | '+e.getAttribute('aria-label'))}};walk(document);return {url:location.href,title:document.title,frames:[...document.querySelectorAll('iframe')].map(f=>f.src),out}})()`;
     console.log(JSON.stringify(await t.api("apply.eval", js), null, 1)); await t.api("apply.close");
   },
+  async letter(t) {
+    const cv = process.argv[3]; await t.api("apply.testCv", cv);
+    const p = await t.api("providers.all"); const prov = Object.entries(p).find(([, v]) => v.authenticated)?.[0]; if (!prov) throw new Error("aucun fournisseur connecté");
+    const prompt = await t.api("outreach.prompt", { company: "Acme Logistique", contact: "", notes: "Entreprise de logistique à Lille." });
+    const id = await t.api("conv.create", { mode: "chat", provider: prov, title: "Essai lettre" }); await t.api("conv.send", id, prompt, { provider: prov }, [], []);
+    const last = await until(async () => { const m = (await t.api("conv.messages", id)).filter((x) => x.role === "assistant" && x.status).pop(); return m ?? null; }, 180000);
+    check("lettre rédigée", !!last && last.status === "completed", last?.status);
+    if (last) { const l = await t.api("outreach.parse", last.content); console.log("OBJET :", l.subject, "\n\n" + l.body, "\n");
+      check("objet présent", !!l.subject); check("180 mots au plus (marge 10 %)", l.body.split(/\s+/).length <= 200, String(l.body.split(/\s+/).length));
+      check("aucun crochet à compléter", !/\[[^\]\n]{2,60}\]/.test(l.subject + l.body));
+      const d = await t.api("outreach.openDraft", { email: "essai@example.com", company: "Acme", subject: l.subject, body: l.body }); check("brouillon accepté (Outlook non lancé en essai)", !!d.attachment, JSON.stringify(d)); }
+  },
 };
 try {
   const t = await connect(PORT); await t.api("onboarding.finish"); await t.send("Page.reload"); await t.sleep(2500);
   if (!S[name]) throw new Error("scénario inconnu : " + name + " (" + Object.keys(S).join(", ") + ")"); await S[name](t, { check, type, until }); t.close();
 } catch (e) { ko++; console.log("KO exception :", String(e.message).slice(0, 400)); }
-finally { app.kill(); await new Promise((r) => setTimeout(r, 800)); try { rmSync(data, { recursive: true, force: true }); } catch { /* verrouillé */ } }
+finally { app.kill(); await new Promise((r) => setTimeout(r, 800)); try { rmdirSync(convLink); } catch { /* pas de lien */ } try { rmSync(data, { recursive: true, force: true }); } catch { /* verrouillé */ } }
 console.log(`\n${ok} réussi(s), ${ko} échec(s).`); process.exit(ko ? 1 : 0);

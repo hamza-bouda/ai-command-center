@@ -11,7 +11,7 @@ const artifacts = new Map<string, string>();
 const ARTIFACT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, sep, resolve } from "node:path";
-import { createCore, routeIntent, suggestTeam, teamHint, availableConnectors, connectorById, toMcpConfig, BUILTIN_RECIPES, fillRecipe, parseCustomRecipes, RECIPE_MAX_CUSTOM, type Recipe, connectMcp, cancelConnect, claudeStatus, type Core, OUTLOOK_DRAFT_SCRIPT } from "@acc/core";
+import { createCore, routeIntent, suggestTeam, teamHint, availableConnectors, connectorById, toMcpConfig, BUILTIN_RECIPES, fillRecipe, parseCustomRecipes, RECIPE_MAX_CUSTOM, type Recipe, connectMcp, cancelConnect, claudeStatus, type Core, OUTLOOK_DRAFT_SCRIPT, BANK } from "@acc/core";
 import { openApply, fillApply, answerApply, showApply, closeApply, probeApply, evalApply } from "./applyWindow.js";
 import { autoUpdater } from "electron-updater"; import { generateFile, kindOf, extOf, unsupportedReason, pdfHtml } from "./filegen";
 
@@ -71,7 +71,7 @@ function handlers(c: Core): Record<string, (...a: any[]) => unknown> {
     "inbox.list": () => c.inbox(),
     "apply.open": (id: unknown) => openApply(c, String(id)), "apply.fill": () => fillApply(c), "apply.show": () => showApply(), "apply.close": () => closeApply(),
     "apply.answer": (id: unknown, value: unknown, remember: unknown) => answerApply(c, String(id), String(value ?? "").slice(0, 4000), !!remember),
-    "apply.info": () => ({ info: c.applicant.info(), confirmed: c.applicant.confirmed() }), "apply.saveInfo": (p: any) => c.applicant.save(p && typeof p === "object" ? p : {}),
+    "apply.info": () => ({ info: c.applicant.info(), confirmed: c.applicant.confirmed() }), "apply.bank": () => ({ entries: BANK.map((b) => ({ id: b.id, label: b.label, hint: b.hint, long: !!b.long })), values: c.applicant.bank() }), "apply.saveBank": (p: any) => c.applicant.saveBank(p && typeof p === "object" ? p : {}), "apply.saveInfo": (p: any) => c.applicant.save(p && typeof p === "object" ? p : {}),
     ...(process.env.ACC_E2E ? { "apply.probe": () => probeApply(), "apply.eval": (c: unknown) => evalApply(String(c)), "apply.testCv": (path: unknown) => c.jobs.setCv(String(path)) } : {}),
     "outreach.list": () => c.outreach.list(), "outreach.markSent": (id: unknown) => c.outreach.markSent(String(id)),
     "outreach.prompt": (o: any) => c.letter.prompt({ company: String(o?.company ?? ""), contact: String(o?.contact ?? ""), notes: String(o?.notes ?? "") }), "outreach.parse": (t: unknown) => c.letter.parse(String(t ?? "").slice(0, 20000)),

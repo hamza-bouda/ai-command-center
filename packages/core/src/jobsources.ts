@@ -39,6 +39,14 @@ const https = (v: unknown) => (/^https:\/\//i.test(str(v)) ? str(v) : "");
 const SR_PAGES = 5; export const MAX_DETAILS = 40;
 
 /** Stages en France d'une entreprise. `known` évite de redemander le détail d'une offre déjà enregistrée. */
+/** Le formulaire SmartRecruiters n'est pas sur la page de l'offre : il a sa propre adresse, construite avec l'identifiant public (uuid) de l'annonce. */
+const SR_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const smartRecruitersForm = (company: string, uuid: unknown): string => (/^[\w-]{1,60}$/.test(company) && typeof uuid === "string" && SR_UUID.test(uuid) ? `https://jobs.smartrecruiters.com/oneclick-ui/company/${company}/publication/${uuid.toLowerCase()}?dcr_ci=${company}` : "");
+/** Adresse du formulaire pour une page d'offre SmartRecruiters déjà collectée (une requête à l'API publique) ; null si ce n'en est pas une. */
+export async function resolveApplyUrl(url: string, get: FetchJson = fetchJson): Promise<string | null> {
+  const m = /^https:\/\/jobs\.smartrecruiters\.com\/([\w-]{1,60})\/(\d{1,30})(?:[-?#/]|$)/.exec(url); if (!m) return null;
+  try { return smartRecruitersForm(m[1]!, (await get(`https://api.smartrecruiters.com/v1/companies/${m[1]}/postings/${m[2]}`)).uuid) || null; } catch { return null; }
+}
 export async function fetchInternships(c: Company, get: FetchJson, known: (url: string) => boolean): Promise<Found[]> {
   if (!TOKEN.test(c.token)) throw new Error("Identifiant d'entreprise invalide.");
   const t = c.token;
@@ -62,7 +70,7 @@ export async function fetchInternships(c: Company, get: FetchJson, known: (url: 
       if (!/^\d{1,30}$/.test(str(o.id)) || !isInternship(str(o.name), `${str(o.experienceLevel?.id)} ${str(o.typeOfEmployment?.id)}`)) continue;
       const url = `https://jobs.smartrecruiters.com/${t}/${o.id}`; if (known(url) || details >= MAX_DETAILS) continue; details++;
       const d = await get(`${base}/${o.id}`); const sections = Object.values<any>(d.jobAd?.sections ?? {});
-      out.push({ title: str(o.name), location: str(o.location?.fullLocation) || str(o.location?.city), url, applyUrl: https(d.applyUrl) || url, text: sections.map((s) => [str(s?.title), htmlToText(str(s?.text))].filter(Boolean).join("\n")).filter(Boolean).join("\n\n") });
+      out.push({ title: str(o.name), location: str(o.location?.fullLocation) || str(o.location?.city), url, applyUrl: smartRecruitersForm(t, d.uuid) || https(d.applyUrl) || url, text: sections.map((s) => [str(s?.title), htmlToText(str(s?.text))].filter(Boolean).join("\n")).filter(Boolean).join("\n\n") });
     }
     if (list.length < 100) break;
   }

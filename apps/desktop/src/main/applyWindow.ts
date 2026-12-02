@@ -1,6 +1,6 @@
 import { BrowserWindow, session } from "electron";
 import { existsSync } from "node:fs";
-import { COLLECT_SCRIPT, fillScript, planFill, isBlockedSite, type Core, type FormField, type Question } from "@acc/core";
+import { COLLECT_SCRIPT, fillScript, planFill, isBlockedSite, resolveApplyUrl, type Core, type FormField, type Question } from "@acc/core";
 
 /** Fenêtre de candidature : un site de recrutement affiché à part, sans aucun accès à l'application (pas de preload).
  *  L'application remplit des champs ; elle ne clique sur rien et n'envoie jamais le formulaire. */
@@ -14,7 +14,7 @@ export function closeApply() { if (win && !win.isDestroyed()) win.destroy(); win
 export async function openApply(c: Core, id: string): Promise<void> {
   const offer = c.jobs.list().find((o) => o.id === id); if (!offer) throw new Error("Offre introuvable.");
   if (offer.status === "applied") throw new Error("Vous avez déjà postulé à cette offre.");
-  const url = c.jobs.url(id) ?? ""; if (!allowed(url)) throw new Error("Pour ce site, la candidature se fait vous-même dans votre navigateur.");
+  const url = (await resolveApplyUrl(c.jobs.url(id) ?? "")) ?? c.jobs.url(id) ?? ""; if (!allowed(url)) throw new Error("Pour ce site, la candidature se fait vous-même dans votre navigateur.");
   closeApply(); offerId = id;
   const ses = session.fromPartition(PARTITION);
   ses.setPermissionRequestHandler((_wc, _p, done) => done(false)); ses.setPermissionCheckHandler(() => false);

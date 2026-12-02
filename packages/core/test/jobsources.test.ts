@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { openDb, DB } from "../src/db.js";
 import { Jobs } from "../src/jobs.js";
-import { detectCompany, fetchInternships, inFrance, isInternship } from "../src/jobsources.js";
+import { detectCompany, fetchInternships, resolveApplyUrl, smartRecruitersForm, inFrance, isInternship } from "../src/jobsources.js";
 import { htmlToText } from "../src/jobtext.js";
 
 describe("détection et filtres", () => {
@@ -52,5 +52,21 @@ describe("collecte", () => {
     jobs.addCompany("https://job-boards.greenhouse.io/acme"); expect(jobs.collectDue()).toBe(true);
     await jobs.collect(); expect(jobs.collectDue()).toBe(false);
     expect(jobs.collectDue(Date.now() + 25 * 3600_000)).toBe(true);
+  });
+});
+
+describe("formulaire SmartRecruiters", () => {
+  const uuid = "af62c437-7253-4c2d-93f1-44405544d41b";
+  it("construit l'adresse du formulaire depuis l'identifiant public, jamais depuis une valeur douteuse", () => {
+    expect(smartRecruitersForm("Devoteam", uuid)).toBe(`https://jobs.smartrecruiters.com/oneclick-ui/company/Devoteam/publication/${uuid}?dcr_ci=Devoteam`);
+    expect(smartRecruitersForm("Devoteam", "../x")).toBe(""); expect(smartRecruitersForm("a/b", uuid)).toBe(""); expect(smartRecruitersForm("Devoteam", undefined)).toBe("");
+  });
+  it("retrouve le formulaire d'une offre déjà collectée, et laisse les autres sites tranquilles", async () => {
+    const asked: string[] = []; const get = async (u: string) => { asked.push(u); return { uuid }; };
+    expect(await resolveApplyUrl("https://jobs.smartrecruiters.com/Devoteam/744000164787289-stage-x", get)).toContain("/oneclick-ui/company/Devoteam/publication/" + uuid);
+    expect(asked).toEqual(["https://api.smartrecruiters.com/v1/companies/Devoteam/postings/744000164787289"]);
+    expect(await resolveApplyUrl("https://job-boards.greenhouse.io/dataiku/jobs/1", get)).toBeNull(); expect(asked).toHaveLength(1);
+    expect(await resolveApplyUrl("https://jobs.smartrecruiters.com/oneclick-ui/company/Devoteam/publication/" + uuid, get)).toBeNull();
+    expect(await resolveApplyUrl("https://jobs.smartrecruiters.com/Devoteam/1", async () => { throw new Error("réseau"); })).toBeNull();
   });
 });

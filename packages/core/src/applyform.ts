@@ -43,9 +43,10 @@ export const BANK: BankEntry[] = [
 const NEVER = /consent|consens|rgpd|gdpr|privacy|confidentialite|donnees personnelles|j'accepte|i agree|i accept|conditions generales|terms|gender|genre|\bsexe?\b|ethnic|\brace\b|disabilit|handicap|rqth|veteran|religion|orientation|birth|naissance|\bage\b|criminal|casier/;
 const yesno = (v: string): "y" | "n" | "" => (/^(oui|yes|o|y|true|ok)\b/.test(norm(v)) ? "y" : /^(non|no|n|false)\b/.test(norm(v)) ? "n" : "");
 /** Valeur à écrire dans une liste : l'option du site qui correspond à la réponse (oui/non compris), sinon rien. */
-export function pickOption(options: string[], value: string): string | undefined {
+export function pickOption(options: string[], value: string, prefer = ""): string | undefined {
   const v = norm(value); const exact = options.find((o) => norm(o) === v); if (exact) return exact;
   const yn = yesno(value); if (yn) { const hit = options.filter((o) => (yn === "y" ? /^(yes|oui)\b/ : /^(no|non)\b/).test(norm(o))); if (hit.length === 1) return hit[0]; }
+  const head = options.filter((o) => norm(o).split(/[,(\-–]/)[0]!.trim() === v); if (head.length === 1) return head[0]; const near = prefer ? head.filter((o) => norm(o).includes(norm(prefer))) : []; if (near.length === 1) return near[0];
   const part = options.filter((o) => v.length >= 3 && (norm(o).includes(v) || v.includes(norm(o)))); return part.length === 1 ? part[0] : undefined;
 }
 const bankFor = (f: FormField) => { const q = norm(f.label || f.name); return q && q.length <= 300 ? BANK.find((b) => b.match.test(q)) : undefined; };
@@ -126,8 +127,10 @@ export const COLLECT_SCRIPT = `(() => {
     if (type !== 'file' && type !== 'checkbox' && type !== 'radio' && !el.getClientRects().length) continue;
     const root = el.getRootNode(); const by = (el.getAttribute('aria-labelledby') || '').split(' ').map((id) => id && root.getElementById ? text(root.getElementById(id)) : '').join(' ').trim();
     const label = (el.labels && el.labels.length ? text(el.labels[0]) : '') || el.getAttribute('aria-label') || by || text(el.closest('fieldset') && el.closest('fieldset').querySelector('legend')) || el.getAttribute('placeholder') || '';
+    const generic = /^(type your (response|answer)|your (response|answer)|type here|enter (your )?(response|answer|text)|saisissez|votre r[ée]ponse|r[ée]ponse|answer)\\b/i;
+    let shown = label; if (!shown || generic.test(shown)) { let n = el.parentElement; for (let up = 0; up < 5 && n; up++, n = n.parentElement) { const first = (n.innerText || '').split(/\\n+/).map((s) => s.trim()).filter(Boolean).find((s) => !generic.test(s)); if (first && first.length > 3 && first.length < 300) { shown = first; break; } } }
     const id = 'acc' + (++i); el.setAttribute('data-acc-id', id);
-    out.push({ id, tag, type, name: [el.getAttribute('name') || el.id || '', root.host && root.host.getAttribute('data-test') || ''].filter(Boolean).join(' '), label, combo: el.getAttribute('role') === 'combobox' || el.getAttribute('aria-autocomplete') === 'list', autocomplete: el.getAttribute('autocomplete') || '', required: el.required || el.getAttribute('aria-required') === 'true' || /[*✱]/.test(label),
+    out.push({ id, tag, type, name: [el.getAttribute('name') || el.id || '', root.host && root.host.getAttribute('data-test') || ''].filter(Boolean).join(' '), label: shown, combo: el.getAttribute('role') === 'combobox' || el.getAttribute('aria-autocomplete') === 'list', autocomplete: el.getAttribute('autocomplete') || '', required: el.required || el.getAttribute('aria-required') === 'true' || /[*✱]/.test(label),
       filled: type === 'file' ? !!(el.files && el.files.length) : (type === 'checkbox' || type === 'radio') ? el.checked : !!el.value,
       options: tag === 'select' ? [...el.options].filter((o) => o.value).map((o) => o.text.trim()).slice(0, 60) : [] });
   }

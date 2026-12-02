@@ -9,6 +9,7 @@ let failed = 0, passed = 0;
 try {
   const t = await connect(PORT); await t.api("onboarding.finish"); await t.send("Page.reload"); await t.sleep(2500); // installation vierge : l'introduction recouvrirait l'interface
   for (const [name, fn] of Object.entries(scenarios)) {
+    if (process.env.ONLY && !process.env.ONLY.split(",").includes(name)) continue;
     const check = (label, ok, extra = "") => { if (ok) passed++; else failed++; console.log(`${ok ? "OK  " : "KO  "} [${name}] ${label}${extra ? "  " + extra : ""}`); };
     try { await fn(t, check); } catch (e) { failed++; console.log(`KO   [${name}] exception : ${String(e.message).slice(0, 300)}`); }
   }

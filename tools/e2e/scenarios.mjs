@@ -3,7 +3,9 @@ const STEP = ".react-flow__node-step";
 const count = (t) => t.ev(`document.querySelectorAll('${STEP}').length`);
 const realEdges = (t) => t.ev(`[...document.querySelectorAll('.react-flow__edge')].filter(e=>!(e.getAttribute('data-testid')||'').startsWith('rf__edge-v-')).length`);
 
+import { auto } from "./auto-scenario.mjs";
 export const scenarios = {
+  auto,
   async pages(t, check) {
     const routes = ["/", "/overview", "/chat", "/work", "/code", "/projects", "/agents", "/tasks", "/orchestrator", "/sessions", "/terminal", "/analytics", "/quotas", "/git", "/workflows", "/compare", "/quality", "/automations", "/mcp", "/library", "/knowledge", "/notifications", "/settings"];
     let empty = [];

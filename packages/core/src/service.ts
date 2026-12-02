@@ -16,7 +16,7 @@ import { Works } from "./works.js";
 import { describePolicy, policyFor, EXPERIENCE_MODES, type ExperienceMode } from "./policies.js";
 import { Quality, CHECK_KINDS, type CheckKind } from "./quality.js";
 import { Automations } from "./automations.js";
-import { Jobs } from "./jobs.js"; import { ApplicantStore } from "./applyform.js"; import { OutreachLog, letterPrompt, parseLetter } from "./outreach.js"; import { Extensions } from "./extensions.js"; import { Profile } from "./profile.js"; import { UserMemory } from "./usermemory.js"; import { Knowledge } from "./knowledge.js"; import { Library } from "./library.js"; import { DocConverter } from "./convert.js";
+import { Jobs } from "./jobs.js"; import { ApplicantStore } from "./applyform.js"; import { AutoStore } from "./autoform.js"; import { OutreachLog, letterPrompt, parseLetter } from "./outreach.js"; import { Extensions } from "./extensions.js"; import { Profile } from "./profile.js"; import { UserMemory } from "./usermemory.js"; import { Knowledge } from "./knowledge.js"; import { Library } from "./library.js"; import { DocConverter } from "./convert.js";
 import { Workflows } from "./workflows.js";
 import { Comparisons } from "./comparison.js";
 import { ProjectMemory, listMcpCached, listSkills, backupTo, autoBackup, inspectBackup as inspectBackupRaw, stageRestore, applyPendingRestore } from "./system.js";
@@ -98,7 +98,7 @@ export function createCore(opts: { dataDir: string; dbFile?: string; adapters?: 
     system: { mcp: (force?: boolean) => listMcpCached(!!force), skills: () => listSkills(), backup: (file: string) => backupTo(db, file), autoBackup: () => dbFile === ":memory:" ? null : autoBackup(db, opts.dataDir), backupsDir: join(opts.dataDir, "backups"), inspectBackup: (file: string) => inspectBackupRaw(file, MIGRATION_COUNT()), stageRestore: (file: string) => stageRestore(opts.dataDir, file) },
     jobs,
     outreach: new OutreachLog(db),
-    applicant: new ApplicantStore(db, () => jobs.cvText()),
+    applicant: new ApplicantStore(db, () => jobs.cvText()), auto: new AutoStore(db),
     letter: { prompt: (i: { company: string; contact?: string; notes?: string }) => { const cv = jobs.cvText(); if (!cv) throw new Error("Ajoutez d'abord un CV dont le texte est lisible (page Stages)."); return letterPrompt(cv, jobs.profile(), i); }, parse: parseLetter },
     inbox: () => inboxItems(db),
     missions: { summary: (kind: "conversation" | "orchestration", id: string) => missionSummary(db, kind, id), list: (o: { limit?: number; status?: any } = {}) => listMissions(db, o), escalate: (conversationId: string) => { const g = escalationGoal(db, conversationId); return orchestrator.create({ projectId: g.projectId, goal: g.goal, mode: "assisted", plannerProvider: g.provider === "codex" ? "codex" : "claude" }); } },

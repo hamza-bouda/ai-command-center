@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { openDb } from "../src/db.js";
-import { BANK, ApplicantStore, COLLECT_SCRIPT, fillScript, planFill, suggestApplicant, FormField, Applicant } from "../src/applyform.js";
+import { BANK, pickOption, ApplicantStore, COLLECT_SCRIPT, fillScript, planFill, suggestApplicant, FormField, Applicant } from "../src/applyform.js";
 
 const info: Applicant = { firstName: "Ana", lastName: "Martin", email: "ana@exemple.fr", phone: "0600000000", linkedin: "https://www.linkedin.com/in/ana", github: "", city: "Lille", school: "EILCO" };
 let n = 0; const f = (o: Partial<FormField>): FormField => ({ id: "acc" + ++n, tag: "input", type: "text", name: "", label: "", autocomplete: "", required: false, filled: false, options: [], ...o });
@@ -28,6 +28,11 @@ describe("remplissage", () => {
   it("sans réponse type, ou si la liste n'a pas l'option, la question est posée à l'utilisateur", () => {
     const visa = f({ tag: "select", type: "select", label: "Visa sponsorship needed?", required: true, options: ["Maybe later", "Contact me"] });
     expect(planFill([f({ label: "Salary expectations", required: true }), visa], info, {}, { sponsorship: "Non" }).ask.map((q) => q.label)).toEqual(["Salary expectations", "Visa sponsorship needed?"]);
+  });
+  it("choisit « Lille, France » parmi des villes voisines, mais refuse une correspondance ambiguë", () => {
+    const lille = ["Lillestrøm, Norway", "Lille, France", "Lillehammer, Norway", "Lille, Antwerpen, Belgium"]; expect(pickOption(lille, "Lille")).toBeUndefined(); expect(pickOption(lille, "Lille", "France")).toBe("Lille, France");
+    expect(pickOption(["Paris, France", "Paris, Texas, United States"], "Paris", "France")).toBe("Paris, France");
+    expect(pickOption(["Lille, France", "Lille, Belgium"], "Lille")).toBeUndefined();
   });
   it("enregistre uniquement les réponses types connues", () => {
     const store = new ApplicantStore(openDb(":memory:"), () => ""); const saved = store.saveBank({ salary: "  1200 €\r", gender: "x", start: "", motivation: "ok" });

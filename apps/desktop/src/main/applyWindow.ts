@@ -11,7 +11,7 @@ const allowed = (url: string) => (/^https:\/\//i.test(url) || (!!process.env.ACC
 
 export function closeApply() { if (win && !win.isDestroyed()) win.destroy(); win = null; questions = []; }
 
-export async function openApply(c: Core, id: string): Promise<void> {
+export async function openApply(c: Core, id: string, opts: { show?: boolean } = {}): Promise<void> {
   const offer = c.jobs.list().find((o) => o.id === id); if (!offer) throw new Error("Offre introuvable.");
   if (offer.status === "applied") throw new Error("Vous avez déjà postulé à cette offre.");
   const url = (await resolveApplyUrl(c.jobs.url(id) ?? "")) ?? c.jobs.url(id) ?? ""; if (!allowed(url)) throw new Error("Pour ce site, la candidature se fait vous-même dans votre navigateur.");
@@ -19,7 +19,7 @@ export async function openApply(c: Core, id: string): Promise<void> {
   const ses = session.fromPartition(PARTITION);
   ses.setPermissionRequestHandler((_wc, _p, done) => done(false)); ses.setPermissionCheckHandler(() => false);
   ses.removeAllListeners("will-download"); ses.on("will-download", (e) => e.preventDefault());
-  const w = new BrowserWindow({ width: 1000, height: 820, show: !process.env.ACC_E2E, title: "Candidature", autoHideMenuBar: true, webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false } });
+  const w = new BrowserWindow({ width: 1000, height: 820, show: opts.show ?? !process.env.ACC_E2E, title: "Candidature", autoHideMenuBar: true, webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false } });
   const guard = (e: Electron.Event, target: string) => { if (!allowed(target)) e.preventDefault(); };
   w.webContents.on("will-navigate", guard); w.webContents.on("will-redirect", guard);
   w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -28,11 +28,11 @@ export async function openApply(c: Core, id: string): Promise<void> {
   try { await w.loadURL(url); } catch (e: any) { if (!String(e?.message).includes("ERR_ABORTED")) { closeApply(); throw new Error("La page de candidature n'a pas pu être chargée."); } }
 }
 
-const live = () => { if (!win || win.isDestroyed()) throw new Error("La fenêtre de candidature est fermée : cliquez de nouveau sur Postuler."); if (!allowed(win.webContents.getURL())) throw new Error("L'application ne remplit rien sur ce site."); return win; };
-const inPage = <T>(w: BrowserWindow, code: string) => w.webContents.executeJavaScriptInIsolatedWorld(WORLD, [{ code }]) as Promise<T>;
+export const live = () => { if (!win || win.isDestroyed()) throw new Error("La fenêtre de candidature est fermée : cliquez de nouveau sur Postuler."); if (!allowed(win.webContents.getURL())) throw new Error("L'application ne remplit rien sur ce site."); return win; };
+export const inPage = <T>(w: BrowserWindow, code: string) => w.webContents.executeJavaScriptInIsolatedWorld(WORLD, [{ code }]) as Promise<T>;
 
 /** Joint le CV par le protocole de débogage interne à Electron (aucun port ouvert). Le chemin vient uniquement de l'application. */
-async function attach(w: BrowserWindow, fieldId: string, file: string): Promise<boolean> {
+export async function attach(w: BrowserWindow, fieldId: string, file: string): Promise<boolean> {
   const dbg = w.webContents.debugger;
   try {
     if (!dbg.isAttached()) dbg.attach("1.3");

@@ -73,6 +73,13 @@ const S = {
       check("aucun crochet à compléter", !/\[[^\]\n]{2,60}\]/.test(l.subject + l.body));
       const d = await t.api("outreach.openDraft", { email: "essai@example.com", company: "Acme", subject: l.subject, body: l.body }); check("brouillon accepté (Outlook non lancé en essai)", !!d.attachment, JSON.stringify(d)); }
   },
+  async combo_debug(t) { const o = await t.api("jobs.add", { title: "Sonde", url: process.argv[3] }); console.log(JSON.stringify(await t.api("auto.combo", o.id), null, 1)); await t.api("apply.close"); },
+  async auto_dry(t) {
+    const url = process.argv[3]; await t.api("apply.testCv", process.argv[4]);
+    await t.api("apply.saveInfo", { firstName: "Test", lastName: "Candidat", email: "test.candidat@example.com", phone: "0600000000", linkedin: "https://www.linkedin.com/in/test-candidat", city: "Lille" });
+    await t.api("apply.saveBank", { start: "Septembre 2027", duration: "6 mois", authorization: "Oui", sponsorship: "Non", salary: "Selon la grille légale", source: "Site de l'entreprise", country: "France", relocation: "Oui", english: "B2" });
+    const o = await t.api("jobs.add", { title: "Stage essai réel", company: "Essai", url }); const r = await t.api("auto.dry", o.id); console.log(JSON.stringify(r, null, 1)); await t.api("apply.close");
+  },
 };
 try {
   const t = await connect(PORT); await t.api("onboarding.finish"); await t.send("Page.reload"); await t.sleep(2500);

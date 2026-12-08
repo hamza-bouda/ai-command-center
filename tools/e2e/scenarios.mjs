@@ -228,6 +228,14 @@ export const scenarios = {
     const known = await t.api("letter.offer", "https://www.welcometothejungle.com/fr/companies/lettreco/jobs/stage-e2e?utm_source=x");
     check("offre déjà connue réutilisée sans lecture", known.source === "known" && known.company === "Lettreco");
     check("rédaction refusée sans CV", await t.api("letter.coverPrompt", { text: "x".repeat(200) }).then(() => false, (e) => /CV/.test(e.message)));
+    const { createServer } = await import("node:http");
+    const srv = createServer((req, res) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(`<!doctype html><title>Stage IA sismique</title><body><nav>Menu</nav><main id=m></main><script>setTimeout(()=>{document.getElementById('m').innerText=${JSON.stringify("Missions : tester des modèles d'IA pour la géomorphologie sismique. ".repeat(8))}},400)</script></body>`); });
+    await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+    try {
+      const w = await t.api("letter.readInWindow", `http://127.0.0.1:${srv.address().port}/offre`);
+      check("site qui refuse : offre lue dans une fenêtre (texte affiché par script)", w.source === "window" && !w.note && w.title === "Stage IA sismique" && w.text.includes("géomorphologie") && !w.text.includes("Menu"), JSON.stringify({ n: w.note, t: w.title, l: w.text.length }));
+    } finally { srv.close(); }
+    check("fenêtre : LinkedIn refusé", await t.api("letter.readInWindow", "https://www.linkedin.com/jobs/view/4999999997").then(() => false, () => true));
     const out = join(mkdtempSync(join(tmpdir(), "acc-lettre-")), "lettre.pdf");
     const p = await t.api("letter.savePdf", { subject: "Candidature – Stage Data", body: "Madame, Monsieur,\n\n<script>x</script> Je postule.\n\nAna Martin", company: "Lettreco" }, out);
     check("lettre enregistrée en PDF", p === out && existsSync(out) && readFileSync(out).subarray(0, 5).toString() === "%PDF-", String(p));

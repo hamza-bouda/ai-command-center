@@ -16,7 +16,11 @@ export function CoverLetter({ hasCv, prefill }: { hasCv: boolean; prefill?: { of
   const set = (k: keyof typeof EMPTY) => (e: { target: { value: string } }) => setF((cur) => ({ ...cur, [k]: e.target.value }));
   const read = async () => {
     setReading(true); setNote("");
-    try { const r = await api("letter.offer", f.url.trim()); setF((cur) => ({ ...cur, title: r.title || cur.title, company: r.company || cur.company, text: r.text || cur.text })); setNote(r.note ?? ""); if (!r.note) toast("Offre récupérée : relisez le texte avant de rédiger.", "success"); }
+    try {
+      let r = await api("letter.offer", f.url.trim());
+      // Site qui refuse la lecture directe (403…) ou page affichée par un script : l'offre s'ouvre dans une fenêtre, comme dans un navigateur.
+      if (r.source === "error" || (r.source === "page" && r.note)) { setNote("Le site refuse la lecture directe : l'offre s'ouvre dans une fenêtre, qui se fermera toute seule une fois le texte lu. Si le site demande une vérification, faites-la dans cette fenêtre."); const w = await api("letter.readInWindow", f.url.trim()); if (w.text.length >= r.text.length) r = w; }
+      setF((cur) => ({ ...cur, title: r.title || cur.title, company: r.company || cur.company, text: r.text || cur.text })); setNote(r.note ?? ""); if (!r.note) toast("Offre récupérée : relisez le texte avant de rédiger.", "success"); }
     catch (e: any) { setNote(errMsg(e)); } finally { setReading(false); }
   };
   const write = async () => {
@@ -39,7 +43,7 @@ export function CoverLetter({ hasCv, prefill }: { hasCv: boolean; prefill?: { of
       <form className="flex gap-2 items-end" onSubmit={(e) => { e.preventDefault(); if (f.url.trim()) void read(); }}>
         <div className="flex-1">{input("url", "Lien de l'offre", "https://…")}</div>
         <button className="btn" disabled={reading || !f.url.trim()}>{reading ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}{reading ? "Lecture…" : "Récupérer l'offre"}</button></form>
-      <p className="text-2xs text-muted">La page est lue une seule fois pour en extraire le texte. LinkedIn, Indeed, Welcome to the Jungle, HelloWork et Glassdoor ne sont jamais lus : collez alors le texte de l'offre.</p>
+      <p className="text-2xs text-muted">La page est lue une seule fois pour en extraire le texte ; si le site refuse, elle s'ouvre dans une fenêtre le temps de la lecture. LinkedIn, Indeed, Welcome to the Jungle, HelloWork et Glassdoor ne sont jamais lus : collez alors le texte de l'offre.</p>
       {note && <p role="status" className="text-xs text-warning flex gap-2"><AlertTriangle size={14} className="shrink-0" aria-hidden />{note}</p>}
       <div className="grid gap-3 sm:grid-cols-2">{input("title", "Intitulé du poste")}{input("company", "Entreprise")}</div>
       <label className="block"><span className="label">Texte de l'offre (c'est ce que l'IA lira)</span><textarea className="input" rows={6} value={f.text} onChange={set("text")} placeholder="Missions, profil recherché…" /></label>

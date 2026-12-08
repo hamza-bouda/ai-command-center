@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Send, Sparkles, Check, Loader2 } from "lucide-react";
-import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { useDefaultConfig } from "./AIModelConfiguration";
+import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { useDefaultConfig } from "./AIModelConfiguration"; import { askOnce } from "./aiDraft";
 
 interface Sent { id: string; email: string; company: string; status: "opened" | "sent"; updatedAt: string }
 const errMsg = (e: any) => String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 const EMPTY = { email: "", company: "", contact: "", notes: "", subject: "", body: "" };
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Candidature spontanée : rédaction, relecture, puis brouillon dans Outlook. L'envoi reste le clic de l'utilisateur dans Outlook. */
 export function SpontaneousApply({ fromEmail, onFromEmail }: { fromEmail: string; onFromEmail: (v: string) => Promise<void> }) {
@@ -18,16 +17,8 @@ export function SpontaneousApply({ fromEmail, onFromEmail }: { fromEmail: string
     setWriting(true);
     try {
       const prompt = await api("outreach.prompt", { company: f.company, contact: f.contact, notes: f.notes });
-      const id = await api("conv.create", { mode: "chat", provider: cfg.provider, model: cfg.model, effort: cfg.effort, title: `Candidature ${f.company}`.slice(0, 60) });
-      await api("conv.send", id, prompt, cfg, [], []);
-      for (let i = 0; i < 120 && alive.current; i++) {
-        await wait(1500);
-        const last = (await api("conv.messages", id)).filter((m: any) => m.role === "assistant" && m.status).pop();
-        if (!last) continue;
-        if (last.status !== "completed") throw new Error("La rédaction a échoué : voyez la conversation dans Chat.");
-        const letter = await api("outreach.parse", last.content); setF((cur) => ({ ...cur, subject: letter.subject, body: letter.body })); return;
-      }
-      if (alive.current) throw new Error("La rédaction prend trop de temps : retrouvez-la dans Chat.");
+      const answer = await askOnce(prompt, cfg, `Candidature ${f.company}`, alive); if (answer === null) return;
+      const letter = await api("outreach.parse", answer); setF((cur) => ({ ...cur, subject: letter.subject, body: letter.body }));
     } catch (e: any) { toast(errMsg(e), "error"); } finally { setWriting(false); }
   };
   const draft = async () => {

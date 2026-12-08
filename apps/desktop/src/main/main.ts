@@ -11,7 +11,7 @@ const artifacts = new Map<string, string>();
 const ARTIFACT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, sep, resolve } from "node:path";
-import { createCore, routeIntent, suggestTeam, teamHint, availableConnectors, connectorById, toMcpConfig, BUILTIN_RECIPES, fillRecipe, parseCustomRecipes, RECIPE_MAX_CUSTOM, type Recipe, connectMcp, cancelConnect, claudeStatus, type Core, OUTLOOK_DRAFT_SCRIPT, BANK } from "@acc/core";
+import { createCore, routeIntent, suggestTeam, teamHint, availableConnectors, connectorById, toMcpConfig, BUILTIN_RECIPES, fillRecipe, parseCustomRecipes, RECIPE_MAX_CUSTOM, type Recipe, connectMcp, cancelConnect, claudeStatus, type Core, OUTLOOK_DRAFT_SCRIPT, BANK, letterHtml } from "@acc/core";
 import { logoFor } from "./logos.js"; import { autoRun, autoApplyOffer, autoDry, comboDebug, autoStatus, autoStop, stubModel } from "./autoApply.js"; import { openApply, fillApply, answerApply, showApply, closeApply, probeApply, evalApply } from "./applyWindow.js";
 import { autoUpdater } from "electron-updater"; import { generateFile, kindOf, extOf, unsupportedReason, pdfHtml } from "./filegen";
 
@@ -77,6 +77,9 @@ function handlers(c: Core): Record<string, (...a: any[]) => unknown> {
     ...(process.env.ACC_E2E ? { "apply.probe": () => probeApply(), "auto.combo": (id: unknown) => comboDebug(c, String(id)), "auto.dry": (id: unknown) => autoDry(c, String(id)), "auto.stub": (m: any) => stubModel(m && typeof m === "object" ? m : null), "apply.eval": (c: unknown) => evalApply(String(c)), "apply.testCv": (path: unknown) => c.jobs.setCv(String(path)) } : {}),
     "outreach.list": () => c.outreach.list(), "outreach.markSent": (id: unknown) => c.outreach.markSent(String(id)),
     "outreach.prompt": (o: any) => c.letter.prompt({ company: String(o?.company ?? ""), contact: String(o?.contact ?? ""), notes: String(o?.notes ?? "") }), "outreach.parse": (t: unknown) => c.letter.parse(String(t ?? "").slice(0, 20000)),
+    "letter.offer": (url: unknown) => c.letter.offer(String(url ?? "").slice(0, 2000)),
+    "letter.coverPrompt": (o: any) => c.letter.coverPrompt({ title: String(o?.title ?? ""), company: String(o?.company ?? ""), text: String(o?.text ?? "").slice(0, 40_000) }),
+    "letter.savePdf": (o: any, testPath?: unknown) => saveLetterPdf({ subject: String(o?.subject ?? "").slice(0, 300), body: String(o?.body ?? "").slice(0, 20_000), company: String(o?.company ?? "") }, typeof testPath === "string" ? testPath : undefined),
     "outreach.openDraft": async (o: any) => {
       const d = c.outreach.prepare({ email: o?.email, company: o?.company, contact: o?.contact, subject: o?.subject, body: o?.body });
       const fs = await import("node:fs"); const attachment = c.jobs.cvFile(); if (!attachment || !fs.existsSync(attachment)) throw new Error("Ajoutez de nouveau votre CV (page Stages) : il sera joint au message.");
@@ -248,6 +251,19 @@ async function exportConversation(id: string, fmt: "html" | "pdf", testPath?: st
     const html = `<!doctype html><html lang="fr" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><title>${escHtml(d.title)}</title><style>${css}</style></head><body><div id="root">${inline(d.body)}</div></body></html>`;
     fs.writeFileSync(r.filePath, html, "utf8"); return r.filePath;
   } finally { if (!ew.isDestroyed()) ew.destroy(); }
+}
+/** Lettre de motivation en PDF : page A4 rendue par une fenêtre cachée sans script ni réseau, puis enregistrée où l'utilisateur le choisit. */
+async function saveLetterPdf(o: { subject: string; body: string; company: string }, testPath?: string): Promise<string | null> {
+  if (!o.body.trim()) throw new Error("La lettre est vide.");
+  const safe = `Lettre de motivation${o.company.trim() ? ` - ${o.company}` : ""}`.replace(/[^\p{L}\p{N} _().-]/gu, " ").replace(/ +/g, " ").trim().slice(0, 80);
+  const r = testPath && process.env.ACC_E2E === "1" ? { canceled: false, filePath: testPath } : await dialog.showSaveDialog(win!, { defaultPath: `${safe}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+  if (r.canceled || !r.filePath) return null;
+  const w = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { sandbox: true, javascript: false, webSecurity: true, backgroundThrottling: false } });
+  try {
+    const html = letterHtml({ subject: o.subject, body: o.body, date: new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) });
+    await w.loadURL("data:text/html;charset=utf-8;base64," + Buffer.from(html).toString("base64"));
+    writeFileSync(r.filePath, await w.webContents.printToPDF({ printBackground: true, pageSize: "A4", preferCSSPageSize: true })); return r.filePath;
+  } finally { if (!w.isDestroyed()) w.destroy(); }
 }
 /** PDF depuis du Markdown : rendu par une fenêtre cachée de l'application (sans script ni réseau), puis impression A4. */
 async function renderPdf(markdown: string, name: string): Promise<Buffer> {

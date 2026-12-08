@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { GraduationCap, FileText, Mail, Plus, ExternalLink, Star, Check, X, RotateCcw, AlertTriangle, Hand, RefreshCw, Send } from "lucide-react";
-import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui"; import { SpontaneousApply } from "../components/SpontaneousApply"; import { AnswerBank } from "../components/AnswerBank"; import { SUGGESTED } from "../suggestedCompanies"; import { AutoAgent } from "../components/AutoAgent"; import { CompanyLogo } from "../components/CompanyLogo"; import { ApplyPanel } from "../components/ApplyPanel";
+import { GraduationCap, FileText, PenLine, Mail, Plus, ExternalLink, Star, Check, X, RotateCcw, AlertTriangle, Hand, RefreshCw, Send } from "lucide-react";
+import { api, ago } from "../api"; import { useData } from "../hooks"; import { toast } from "../overlay"; import { EmptyState, Modal, PageHeader } from "../ui"; import { SpontaneousApply } from "../components/SpontaneousApply"; import { AnswerBank } from "../components/AnswerBank"; import { SUGGESTED } from "../suggestedCompanies"; import { AutoAgent } from "../components/AutoAgent"; import { CompanyLogo } from "../components/CompanyLogo"; import { ApplyPanel } from "../components/ApplyPanel"; import { CoverLetter, type LetterOffer } from "../components/CoverLetter";
 
 interface Profile { keywords: string[]; locations: string[]; excludes: string[]; startDate: string; durationMonths: number | null; cvName: string | null; cvReadable: boolean | null; fromEmail: string }
 interface Offer { id: string; title: string; company: string; domain: string; location: string; url: string; source: string; text: string; status: "new" | "kept" | "applied" | "dismissed" | "expired"; manualOnly: boolean; appliedAt: string | null; createdAt: string; score: number | null; excluded: boolean; reasons: string[] }
@@ -37,7 +37,7 @@ export default function JobsPage() {
   const follow = (url: string, name = "") => act(async () => { await api("jobs.addCompany", url, name); setCareers(""); reloadCompanies(); void collect(); });
   const followAll = () => act(async () => { for (const [name, url] of SUGGESTED) if (!companies?.some((c) => url.endsWith("/" + c.token))) await api("jobs.addCompany", url, name); reloadCompanies(); void collect(); });
   const unfollow = (id: string) => act(async () => { await api("jobs.removeCompany", id); reloadCompanies(); });
-  const [applying, setApplying] = useState<Offer | null>(null);
+  const [applying, setApplying] = useState<Offer | null>(null); const [letterFor, setLetterFor] = useState<{ offer: LetterOffer; at: number } | null>(null);
   const apply = (o: Offer) => act(async () => { await api("apply.open", o.id); setApplying(o); });
   // File de candidature : les offres retenues (validées par l'utilisateur) où le bouton Postuler est possible.
   const queue = (offers ?? []).filter((o) => o.status === "kept" && o.url && !o.manualOnly);
@@ -56,6 +56,7 @@ export default function JobsPage() {
       <div className="flex justify-end mt-3"><button className="btn btn-sm btn-primary" disabled={busy}>Enregistrer le profil</button></div></form>
     <AnswerBank />
     <AutoAgent kept={queue.length} titleOf={(id) => (offers ?? []).find((o) => o.id === id)?.title ?? "Offre"} onChanged={reload} />
+    <CoverLetter hasCv={!!cvName && saved?.cvReadable !== false} prefill={letterFor} />
     <SpontaneousApply fromEmail={saved?.fromEmail ?? ""} onFromEmail={async (v) => { await api("jobs.saveProfile", { fromEmail: v }); reloadProfile(); }} />
     <section className="card p-4 mt-4" aria-label="Entreprises suivies">
       <div className="flex items-center gap-3 flex-wrap"><h2 className="text-[15px] font-semibold">Entreprises suivies</h2><span className="text-xs text-muted">Stages en France, vérifiés une fois par jour tant que l'application est ouverte.</span>
@@ -77,6 +78,7 @@ export default function JobsPage() {
             {o.text && <details className="mt-1.5"><summary className="text-xs text-fg2 cursor-pointer">Voir le détail</summary><p className="text-xs text-muted whitespace-pre-wrap break-words mt-1 max-h-64 overflow-auto">{o.text}</p></details>}
             <div className="flex items-center gap-2 mt-3 flex-wrap">
               {o.url && !o.manualOnly && o.status !== "applied" && o.status !== "expired" && <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void apply(o)}><Send size={14} />Postuler</button>}
+              {o.status !== "expired" && <button className="btn btn-sm" onClick={() => setLetterFor({ offer: { url: o.url, title: o.title, company: o.company, text: o.text }, at: Date.now() })}><PenLine size={14} />Lettre de motivation</button>}
               {o.url && <button className="btn btn-sm" onClick={() => void act(() => api("jobs.open", o.id))}><ExternalLink size={14} />Ouvrir dans mon navigateur</button>}
               {o.status !== "kept" && o.status !== "applied" && o.status !== "expired" && <button className="btn btn-sm" disabled={busy} onClick={() => void status(o.id, "kept")}><Star size={14} />Retenir</button>}
               {o.status !== "applied" && <button className="btn btn-sm" disabled={busy} onClick={() => void status(o.id, "applied")}><Check size={14} />J'ai postulé</button>}

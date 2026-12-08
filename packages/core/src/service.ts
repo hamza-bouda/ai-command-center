@@ -16,7 +16,7 @@ import { Works } from "./works.js";
 import { describePolicy, policyFor, EXPERIENCE_MODES, type ExperienceMode } from "./policies.js";
 import { Quality, CHECK_KINDS, type CheckKind } from "./quality.js";
 import { Automations } from "./automations.js";
-import { Jobs } from "./jobs.js"; import { ApplicantStore } from "./applyform.js"; import { AutoStore } from "./autoform.js"; import { OutreachLog, letterPrompt, parseLetter } from "./outreach.js"; import { Extensions } from "./extensions.js"; import { Profile } from "./profile.js"; import { UserMemory } from "./usermemory.js"; import { Knowledge } from "./knowledge.js"; import { Library } from "./library.js"; import { DocConverter } from "./convert.js";
+import { Jobs } from "./jobs.js"; import { ApplicantStore } from "./applyform.js"; import { AutoStore } from "./autoform.js"; import { OutreachLog, letterPrompt, parseLetter } from "./outreach.js"; import { offerTextFromUrl, coverLetterPrompt } from "./coverletter.js"; import { Extensions } from "./extensions.js"; import { Profile } from "./profile.js"; import { UserMemory } from "./usermemory.js"; import { Knowledge } from "./knowledge.js"; import { Library } from "./library.js"; import { DocConverter } from "./convert.js";
 import { Workflows } from "./workflows.js";
 import { Comparisons } from "./comparison.js";
 import { ProjectMemory, listMcpCached, listSkills, backupTo, autoBackup, inspectBackup as inspectBackupRaw, stageRestore, applyPendingRestore } from "./system.js";
@@ -99,7 +99,9 @@ export function createCore(opts: { dataDir: string; dbFile?: string; adapters?: 
     jobs,
     outreach: new OutreachLog(db),
     applicant: new ApplicantStore(db, () => jobs.cvText()), auto: new AutoStore(db),
-    letter: { prompt: (i: { company: string; contact?: string; notes?: string }) => { const cv = jobs.cvText(); if (!cv) throw new Error("Ajoutez d'abord un CV dont le texte est lisible (page Stages)."); return letterPrompt(cv, jobs.profile(), i); }, parse: parseLetter },
+    letter: { prompt: (i: { company: string; contact?: string; notes?: string }) => { const cv = jobs.cvText(); if (!cv) throw new Error("Ajoutez d'abord un CV dont le texte est lisible (page Stages)."); return letterPrompt(cv, jobs.profile(), i); }, parse: parseLetter,
+      offer: (url: string) => offerTextFromUrl(url, jobs.list()),
+      coverPrompt: (o: { title?: string; company?: string; text: string }) => { const cv = jobs.cvText(); if (!cv) throw new Error("Ajoutez d'abord un CV dont le texte est lisible (page Stages)."); if (o.text.trim().length < 80) throw new Error("Le texte de l'offre est trop court : collez la description complète."); return coverLetterPrompt(cv, jobs.profile(), o); } },
     inbox: () => inboxItems(db),
     missions: { summary: (kind: "conversation" | "orchestration", id: string) => missionSummary(db, kind, id), list: (o: { limit?: number; status?: any } = {}) => listMissions(db, o), escalate: (conversationId: string) => { const g = escalationGoal(db, conversationId); return orchestrator.create({ projectId: g.projectId, goal: g.goal, mode: "assisted", plannerProvider: g.provider === "codex" ? "codex" : "claude" }); } },
     estimate: async (mode: string, provider: ProviderId) => { const e = estimateRun(db, { mode, provider }); const pa = (await routerAdvice(db, (p) => providerStatus(p), (p) => quotaOf(p), provider)).providers[provider]; return { estimate: e, advice: adviseEstimate(e, { usedPercent: pa.maxUsedPercent, limited: pa.limited, resetsAt: pa.resetsAt }, provider === "claude" ? "Claude" : "Codex") }; },

@@ -216,6 +216,23 @@ export const scenarios = {
     check("candidature notée et comptée dans « Envoyées »", await t.waitFor(`[...document.querySelectorAll('[role=tab]')].some(b=>b.textContent.replace(/[^0-9A-Za-zÀ-ÿ]/g,'')==='Envoyées1')`, 8000));
   },
 
+  async lettre(t, check) {
+    const { mkdtempSync, readFileSync, existsSync } = await import("node:fs"); const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+    await t.api("jobs.add", { title: "Stage Lettre Data", company: "Lettreco", url: "https://www.welcometothejungle.com/fr/companies/lettreco/jobs/stage-e2e", text: "Missions : pipelines Python. ".repeat(10) });
+    await t.go("/"); await t.go("/jobs");
+    check("carte « Lettre de motivation » visible", await t.waitFor(`!!document.querySelector('[aria-label="Lettre de motivation"]')`, 8000));
+    await t.ev(`[...document.querySelectorAll('[aria-label="Offres"] li')].find(l=>l.innerText.includes('Stage Lettre Data')).querySelector('button:is(.btn)') && [...document.querySelectorAll('[aria-label="Offres"] button')].find(b=>b.innerText.includes('Lettre de motivation')).click()`);
+    check("bouton d'une offre : carte remplie avec l'offre", await t.waitFor(`[...document.querySelectorAll('[aria-label="Lettre de motivation"] input')].some(i=>i.value==='Lettreco') && document.querySelector('[aria-label="Lettre de motivation"] textarea').value.includes('pipelines Python')`, 5000));
+    const blocked = await t.api("letter.offer", "https://www.linkedin.com/jobs/view/4999999998");
+    check("lien LinkedIn : jamais lu, texte à coller", blocked.source === "blocked" && /Collez/.test(blocked.note));
+    const known = await t.api("letter.offer", "https://www.welcometothejungle.com/fr/companies/lettreco/jobs/stage-e2e?utm_source=x");
+    check("offre déjà connue réutilisée sans lecture", known.source === "known" && known.company === "Lettreco");
+    check("rédaction refusée sans CV", await t.api("letter.coverPrompt", { text: "x".repeat(200) }).then(() => false, (e) => /CV/.test(e.message)));
+    const out = join(mkdtempSync(join(tmpdir(), "acc-lettre-")), "lettre.pdf");
+    const p = await t.api("letter.savePdf", { subject: "Candidature – Stage Data", body: "Madame, Monsieur,\n\n<script>x</script> Je postule.\n\nAna Martin", company: "Lettreco" }, out);
+    check("lettre enregistrée en PDF", p === out && existsSync(out) && readFileSync(out).subarray(0, 5).toString() === "%PDF-", String(p));
+  },
+
   async postuler(t, check) {
     const { createServer } = await import("node:http"); const { writeFileSync, mkdtempSync } = await import("node:fs"); const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
     let posts = 0;

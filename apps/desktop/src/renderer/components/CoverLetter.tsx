@@ -8,11 +8,11 @@ const EMPTY = { url: "", title: "", company: "", text: "", subject: "", body: ""
 
 /** Lettre de motivation : lien de l'offre (ou texte collé) + CV déjà ajouté → lettre relue, copiée ou enregistrée en PDF. Rien n'est envoyé. */
 export function CoverLetter({ hasCv, prefill }: { hasCv: boolean; prefill?: { offer: LetterOffer; at: number } | null }) {
-  const [open, setOpen] = useState(false); const [f, setF] = useState(EMPTY); const [note, setNote] = useState(""); const [reading, setReading] = useState(false); const [writing, setWriting] = useState(false); const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false); const [f, setF] = useState(EMPTY); const [hint, setHint] = useState({ title: "", company: "" }); const [note, setNote] = useState(""); const [reading, setReading] = useState(false); const [writing, setWriting] = useState(false); const [copied, setCopied] = useState(false);
   const [cfg, , ready] = useDefaultConfig("chat"); const alive = useRef(true); const card = useRef<HTMLElement>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   // « Lettre de motivation » sur une offre de la liste : la carte s'ouvre avec l'offre déjà remplie.
-  useEffect(() => { if (!prefill) return; setF({ ...EMPTY, ...prefill.offer }); setNote(prefill.offer.text ? "" : "Cette offre n'a pas de texte enregistré : récupérez-le depuis le lien ou collez-le."); setOpen(true); setTimeout(() => card.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }, [prefill?.at]);
+  useEffect(() => { if (!prefill) return; setF({ ...EMPTY, url: prefill.offer.url, text: prefill.offer.text }); setHint({ title: prefill.offer.title, company: prefill.offer.company }); setNote(prefill.offer.text ? "" : "Cette offre n'a pas de texte enregistré : récupérez-le depuis le lien ou collez-le."); setOpen(true); setTimeout(() => card.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }, [prefill?.at]);
   const set = (k: keyof typeof EMPTY) => (e: { target: { value: string } }) => setF((cur) => ({ ...cur, [k]: e.target.value }));
   const read = async () => {
     setReading(true); setNote("");
@@ -20,15 +20,15 @@ export function CoverLetter({ hasCv, prefill }: { hasCv: boolean; prefill?: { of
       let r = await api("letter.offer", f.url.trim());
       // Site qui refuse la lecture directe (403…) ou page affichée par un script : l'offre s'ouvre dans une fenêtre, comme dans un navigateur.
       if (r.source === "error" || (r.source === "page" && r.note)) { setNote("Le site refuse la lecture directe : l'offre s'ouvre dans une fenêtre, qui se fermera toute seule une fois le texte lu. Si le site demande une vérification, faites-la dans cette fenêtre."); const w = await api("letter.readInWindow", f.url.trim()); if (w.text.length >= r.text.length) r = w; }
-      setF((cur) => ({ ...cur, title: r.title || cur.title, company: r.company || cur.company, text: r.text || cur.text })); setNote(r.note ?? ""); if (!r.note) toast("Offre récupérée : relisez le texte avant de rédiger.", "success"); }
+      setF((cur) => ({ ...cur, text: r.text || cur.text })); setHint({ title: r.title, company: r.company }); setNote(r.note ?? ""); if (!r.note) toast("Offre récupérée : relisez le texte avant de rédiger.", "success"); }
     catch (e: any) { setNote(errMsg(e)); } finally { setReading(false); }
   };
   const write = async () => {
     setWriting(true);
     try {
-      const prompt = await api("letter.coverPrompt", { title: f.title, company: f.company, text: f.text });
-      const answer = await askOnce(prompt, cfg, `Lettre de motivation ${f.company || f.title}`, alive); if (answer === null) return;
-      const letter = await api("outreach.parse", answer); setF((cur) => ({ ...cur, subject: letter.subject, body: letter.body }));
+      const prompt = await api("letter.coverPrompt", { title: f.title || hint.title, company: f.company || hint.company, text: f.text });
+      const answer = await askOnce(prompt, cfg, `Lettre de motivation ${f.company || hint.company || hint.title}`, alive); if (answer === null) return;
+      const letter = await api("letter.parse", answer); setF((cur) => ({ ...cur, title: letter.title || cur.title, company: letter.company || cur.company, subject: letter.subject, body: letter.body }));
     } catch (e: any) { toast(errMsg(e), "error"); } finally { setWriting(false); }
   };
   const full = () => [f.subject.trim() && `Objet : ${f.subject.trim()}`, f.body.trim()].filter(Boolean).join("\n\n");
@@ -45,13 +45,13 @@ export function CoverLetter({ hasCv, prefill }: { hasCv: boolean; prefill?: { of
         <button className="btn" disabled={reading || !f.url.trim()}>{reading ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}{reading ? "Lecture…" : "Récupérer l'offre"}</button></form>
       <p className="text-2xs text-muted">La page est lue une seule fois pour en extraire le texte ; si le site refuse, elle s'ouvre dans une fenêtre le temps de la lecture. LinkedIn, Indeed, Welcome to the Jungle, HelloWork et Glassdoor ne sont jamais lus : collez alors le texte de l'offre.</p>
       {note && <p role="status" className="text-xs text-warning flex gap-2"><AlertTriangle size={14} className="shrink-0" aria-hidden />{note}</p>}
-      <div className="grid gap-3 sm:grid-cols-2">{input("title", "Intitulé du poste")}{input("company", "Entreprise")}</div>
       <label className="block"><span className="label">Texte de l'offre (c'est ce que l'IA lira)</span><textarea className="input" rows={6} value={f.text} onChange={set("text")} placeholder="Missions, profil recherché…" /></label>
       <button type="button" className="btn btn-sm btn-primary" disabled={writing || !ready || !hasCv || f.text.trim().length < 80} onClick={() => void write()}>{writing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}{writing ? "Rédaction…" : "Rédiger la lettre avec l'IA (utilise un peu d'abonnement)"}</button>
       {(f.body || f.subject) && <>
+        <div className="grid gap-3 sm:grid-cols-2">{input("title", "Poste (déduit de l'offre par l'IA)")}{input("company", "Entreprise (déduite de l'offre par l'IA)")}</div>
         <label className="block"><span className="label">Objet</span><input className="input" value={f.subject} onChange={set("subject")} /></label>
         <label className="block"><span className="label">Lettre (modifiable)</span><textarea className="input" rows={16} value={f.body} onChange={set("body")} /></label>
-        <div className="flex justify-end gap-2 flex-wrap"><button type="button" className="btn" onClick={() => { setF(EMPTY); setNote(""); }}>Vider</button>
+        <div className="flex justify-end gap-2 flex-wrap"><button type="button" className="btn" onClick={() => { setF(EMPTY); setHint({ title: "", company: "" }); setNote(""); }}>Vider</button>
           <button type="button" className="btn" disabled={!f.body.trim()} onClick={copy}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copiée" : "Copier le texte"}</button>
           <button type="button" className="btn btn-primary" disabled={!f.body.trim()} onClick={() => void pdf()}><FileDown size={14} />Télécharger en PDF</button></div></>}
     </div>}

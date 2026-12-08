@@ -222,7 +222,7 @@ export const scenarios = {
     await t.go("/"); await t.go("/jobs");
     check("carte « Lettre de motivation » visible", await t.waitFor(`!!document.querySelector('[aria-label="Lettre de motivation"]')`, 8000));
     await t.ev(`[...document.querySelectorAll('[aria-label="Offres"] li')].find(l=>l.innerText.includes('Stage Lettre Data')).querySelector('button:is(.btn)') && [...document.querySelectorAll('[aria-label="Offres"] button')].find(b=>b.innerText.includes('Lettre de motivation')).click()`);
-    check("bouton d'une offre : carte remplie avec l'offre", await t.waitFor(`[...document.querySelectorAll('[aria-label="Lettre de motivation"] input')].some(i=>i.value==='Lettreco') && document.querySelector('[aria-label="Lettre de motivation"] textarea').value.includes('pipelines Python')`, 5000));
+    check("bouton d'une offre : carte remplie avec l'offre", await t.waitFor(`document.querySelector('[aria-label="Lettre de motivation"] textarea').value.includes('pipelines Python')`, 5000));
     const blocked = await t.api("letter.offer", "https://www.linkedin.com/jobs/view/4999999998");
     check("lien LinkedIn : jamais lu, texte à coller", blocked.source === "blocked" && /Collez/.test(blocked.note));
     const known = await t.api("letter.offer", "https://www.welcometothejungle.com/fr/companies/lettreco/jobs/stage-e2e?utm_source=x");

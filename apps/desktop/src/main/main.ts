@@ -11,7 +11,7 @@ const artifacts = new Map<string, string>();
 const ARTIFACT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, sep, resolve } from "node:path";
-import { createCore, routeIntent, suggestTeam, teamHint, availableConnectors, connectorById, toMcpConfig, BUILTIN_RECIPES, fillRecipe, parseCustomRecipes, RECIPE_MAX_CUSTOM, type Recipe, connectMcp, cancelConnect, claudeStatus, type Core, OUTLOOK_DRAFT_SCRIPT, BANK, letterHtml } from "@acc/core";
+import { createCore, routeIntent, suggestTeam, teamHint, availableConnectors, connectorById, toMcpConfig, BUILTIN_RECIPES, fillRecipe, parseCustomRecipes, RECIPE_MAX_CUSTOM, type Recipe, connectMcp, cancelConnect, claudeStatus, type Core, OUTLOOK_DRAFT_SCRIPT, BANK, letterHtml, parseCoverLetter } from "@acc/core";
 import { logoFor } from "./logos.js"; import { readOfferInWindow } from "./offerWindow.js"; import { autoRun, autoApplyOffer, autoDry, comboDebug, autoStatus, autoStop, stubModel } from "./autoApply.js"; import { openApply, fillApply, answerApply, showApply, closeApply, probeApply, evalApply } from "./applyWindow.js";
 import { autoUpdater } from "electron-updater"; import { generateFile, kindOf, extOf, unsupportedReason, pdfHtml } from "./filegen";
 
@@ -77,7 +77,7 @@ function handlers(c: Core): Record<string, (...a: any[]) => unknown> {
     ...(process.env.ACC_E2E ? { "apply.probe": () => probeApply(), "auto.combo": (id: unknown) => comboDebug(c, String(id)), "auto.dry": (id: unknown) => autoDry(c, String(id)), "auto.stub": (m: any) => stubModel(m && typeof m === "object" ? m : null), "apply.eval": (c: unknown) => evalApply(String(c)), "apply.testCv": (path: unknown) => c.jobs.setCv(String(path)) } : {}),
     "outreach.list": () => c.outreach.list(), "outreach.markSent": (id: unknown) => c.outreach.markSent(String(id)),
     "outreach.prompt": (o: any) => c.letter.prompt({ company: String(o?.company ?? ""), contact: String(o?.contact ?? ""), notes: String(o?.notes ?? "") }), "outreach.parse": (t: unknown) => c.letter.parse(String(t ?? "").slice(0, 20000)),
-    "letter.offer": (url: unknown) => c.letter.offer(String(url ?? "").slice(0, 2000)), "letter.readInWindow": (url: unknown) => readOfferInWindow(String(url ?? "").trim().slice(0, 2000)),
+    "letter.offer": (url: unknown) => c.letter.offer(String(url ?? "").slice(0, 2000)), "letter.readInWindow": (url: unknown) => readOfferInWindow(String(url ?? "").trim().slice(0, 2000)), "letter.parse": (t: unknown) => parseCoverLetter(String(t ?? "").slice(0, 20000)),
     "letter.coverPrompt": (o: any) => c.letter.coverPrompt({ title: String(o?.title ?? ""), company: String(o?.company ?? ""), text: String(o?.text ?? "").slice(0, 40_000) }),
     "letter.savePdf": (o: any, testPath?: unknown) => saveLetterPdf({ subject: String(o?.subject ?? "").slice(0, 300), body: String(o?.body ?? "").slice(0, 20_000), company: String(o?.company ?? "") }, typeof testPath === "string" ? testPath : undefined),
     "outreach.openDraft": async (o: any) => {

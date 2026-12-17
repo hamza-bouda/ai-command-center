@@ -31,7 +31,7 @@ Vous pouvez n'utiliser qu'un seul des deux fournisseurs : l'autre apparaîtra si
 
 ### Option A : l'installateur (le plus simple)
 
-1. Récupérez `AI Command Center Setup 0.1.0.exe` (page *Releases* du dépôt si une version y est publiée, sinon construisez-le avec l'option B).
+1. Récupérez `AI Command Center Setup 0.2.13.exe` (page *Releases* du dépôt si une version y est publiée, sinon construisez-le avec l'option B).
 2. Double-cliquez. L'installation se fait **pour votre compte seulement** (aucun droit administrateur) et crée un raccourci sur le Bureau.
 3. L'installateur **n'est pas signé** : Windows SmartScreen peut afficher « Windows a protégé votre PC ». Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Ce n'est pas une faille : un certificat de signature de code est payant et n'a pas encore été acheté.
 4. Désinstallation : *Paramètres Windows › Applications*.
@@ -48,7 +48,7 @@ npm run start -w @acc/desktop      # construit et lance l'application
 Pour fabriquer vous-même l'installateur :
 
 ```bash
-npm run dist -w @acc/desktop       # résultat : apps/desktop/release/AI Command Center Setup 0.1.0.exe
+npm run dist -w @acc/desktop       # résultat : apps/desktop/release/AI Command Center Setup 0.2.13.exe
 ```
 
 ## 3. Installer et connecter les modèles
